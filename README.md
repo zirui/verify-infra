@@ -8,7 +8,7 @@ runtime or scheduler.
 |---|---|
 | [Does the SFT mask supervise the next token?](target_mask/README.md) | Actual Primus counterexample: non-packed DeepSeek V2 Lite SFT can select padding instead of the answer. Packed control passes on the same input. |
 | [Does rotary position encoding preserve a same-position dot product?](rotary/README.md) | In Primus's TorchTitan DeepSeek classic attention, a cast discards the sine component. A unit query/key pair gives `0.29059` instead of `1`. |
-| [Does the loss contract survive a real model forward/backward?](model_smoke/README.md) | Per-model MI355X observations for Primus/Megatron and TorchTitan: Qwen dense/MoE, DeepSeek Lite/Flash proxy, Llama, Mixtral and GPT-OSS. Model checks, gradient oracles and optimizer iterations are counted separately. |
+| [Does the loss contract survive a real model forward/backward?](model_smoke/README.md) | MI355X gradient checks include Qwen, DeepSeek Lite, all 43 V4 Flash decoder layers, Llama, Mixtral and GPT-OSS. The [coverage table](model_smoke/coverage.md) separates these from optimizer runs, including FLUX 535M, and unsuccessful attempts. |
 | [Is one update invariant under partitioning?](loss_normalization/README.md) | Three unbounded exact-real Z3 obligations, finite rational checks, and pinned distributed tensor replays. In Megatron, a correct reported token mean can hide incorrect gradient weights for a global-token-mean objective. |
 | [Can a preset tile eight ranks?](single_node/README.md) | All 140 Primus Megatron/TorchTitan MI355X example trainer YAMLs classified (129 LLM, 11 diffusion). 116 integer witnesses also checked with backend rank constructors. This is not a GPU execution count. |
 

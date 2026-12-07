@@ -16,6 +16,7 @@ runtime evidence. A row is not a qualification of every preset or precision vari
 | [Megatron model checks](megatron-mi355x.jsonl) | 22 full-depth configurations: Qwen2.5 0.5/3/7/14/32/72B; Qwen3 0.6/4/8/14/32B and 30B-A3B; DeepSeek-R1-Distill-Qwen-1.5B and V2 Lite; Llama 2 7/13B, Llama 3 and 3.1 8B, Llama 3.2 1/3B; Mixtral 8×7B; GPT-OSS 20B. A separate **4/43-layer V4 Flash prefix** exercised dense, CSA and HCA attention with 256 experts. |
 | [Gradient accumulation](accumulation-mi355x.jsonl) | Two unequal microbatches. TorchTitan's actual Qwen3-0.6B `Trainer.train_step` (13+5 targets) matched FP64 CE, with optimizer/scheduler stubbed. In Megatron Qwen2.5-0.5B (17+91 targets), the real DDP finalizer's tied weight-row gradient differed by **0.039%** in relative L2 from the global-token oracle, versus **166%** from a mean of microbatch means. One rank; this checks accumulation, not inter-rank communication. |
 | [Megatron Adam iterations](megatron-adam.jsonl) | Full Qwen2.5-0.5B, Qwen3-0.6B and DeepSeek-V2 Lite: two genuine optimizer iterations each at `lr=2e-5` using `MockGPTDataset`. No NaN or skipped iterations. V2 Lite used 279.56 GiB in the second optimizer iteration; a 60.7 GiB no-optimizer forward/backward does not predict the training memory requirement. |
+| [DeepSeek V4 Flash decoder](flash-trunk-mi355x.jsonl) | **All 43 decoder layers** and 256 experts, EP8/PP1, original compression schedule, 256 tokens/rank. With Triton v2 attention, all eight ranks passed the masked CE and logit-gradient checks; maximum token CE error `1.91e-6`, masked gradients exactly zero, peak `156.16 GiB`/rank. The [same geometry with eager attention](flash-eager-mi355x.json) exhausted HBM in CSA. No MTP, optimizer, or data-parallel parameter-gradient synchronization; per-rank parameter counts include replicated weights and must not be summed. |
 
 ### What constitutes a pass
 * **TorchTitan:** two 16-token sequences, 13 and 5 valid targets. FP64
@@ -72,6 +73,8 @@ Each [Megatron input](megatron-inputs.jsonl) is a complete JSON-compatible
 Primus YAML experiment. Select `deepseek_v2_lite--train` and pass `--check train`
 for two real Adam iterations, or `qwen2.5_0.5B--tokens` with `--check weight-row`
 for the parameter-gradient oracle.
+For the full Flash decoder, select `deepseek_v4_flash--43L-ep8-triton` and
+change `--nproc-per-node=1` to `8`. Its eight observations belong to one run.
 For the GPT-OSS-120B and Scout TorchTitan model checks, add
 `--release-leaf-grads` to reproduce their measured memory policy.
 The optimizer run builds the backend's mock-data C++ helper (`make` in the
@@ -88,7 +91,7 @@ Inputs were random weights and mock tokens. Runs finished on the complete
 Qwen3-30B-A3B, GPT-OSS-20B, Mamba 370M, Mixtral 8×7B, and several Llama
 variants. Llama 4 Scout is text-only. The official **8-layer V4 Flash proxy**
 on unmodified sources reached losses `11.89513, 11.86247` and gradient norms
-`4.499, 4.877`. This is separate from the four-layer gradient oracle.
+`4.499, 4.877`. This is separate from the four- and 43-layer gradient oracles.
 The LR column is the *logged* scheduler LR; two completed iterations do not
 establish two nonzero parameter deltas when the final logged LR is zero.
 
@@ -121,12 +124,17 @@ deltas on a rerun, prepend `model_smoke/observe_adam` to `PYTHONPATH` and set
 `WITNESS` to a new JSONL output path. The hooks read selected parameters
 immediately before and after the real optimizer call.
 
-The [FLUX 535M diffusion trainer](flux535m-mi355x.json) did **not** finish
-its first forward. With the image's inherited `NVTE_FLASH_ATTN=0`, the auto
+The [FLUX 535M diffusion trainer](flux535m-mi355x.json) completed two Adam
+iterations with the shipped `transformer_impl=local` option. Both logged an
+LR of `1e-4` and no skips or NaNs. Step 1 logged a zero gradient norm and
+no loss; step 2 logged loss `0.9950534` and gradient norm `1.251`. No
+parameter deltas were measured. The default Transformer Engine implementation
+did **not** finish its first forward. With the image's inherited `NVTE_FLASH_ATTN=0`, the auto
 attention backend rejected the configuration. Unsetting `NVTE_FLASH_ATTN`,
 `NVTE_FUSED_ATTN`, and `NVTE_UNFUSED_ATTN` allowed the 535.3M model and
 optimizer to initialize, but the single-stream block's MLP output projection
 raised `HIPBLASLT Error: 6` on synthetic 256px inputs. Requesting rocBLAS
-also hit the same hipBLASLt path. Reproduce with the `flux_535m--train`
-input and `--check train`; no token-CE oracle applies to this diffusion run.
+also hit the same hipBLASLt path. Select `flux_535m--train` (default) or
+`flux_535m--local` (control), unset the three flags and use `--check train`.
+No token-CE oracle applies to this diffusion run.
 This is distinct from the [FLUX.1-dev loss-boundary replay](../loss_normalization/).

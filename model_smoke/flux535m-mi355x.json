@@ -30,5 +30,36 @@
   "primus": "462ae1552236ae7329d449e70c418ed8659e4a56",
   "megatron": "d3528a21301db2d12e92912b3ec025dc8a2ed4d6",
   "world": 1,
-  "image": "sha256:725f5efc888c852740ad08ac6c6b1f7048b9a74b16cb40d0f5b746c5e6efe0d4"
+  "image": "sha256:725f5efc888c852740ad08ac6c6b1f7048b9a74b16cb40d0f5b746c5e6efe0d4",
+  "transformer_impl": "transformer_engine",
+  "local_implementation_control": {
+    "experiment": "flux_535m--local",
+    "transformer_impl": "local",
+    "unset_env": [
+      "NVTE_FLASH_ATTN",
+      "NVTE_FUSED_ATTN",
+      "NVTE_UNFUSED_ATTN"
+    ],
+    "steps": [
+      {
+        "iteration": 1,
+        "lr": 0.0001,
+        "grad_norm": 0.0,
+        "reduced_train_loss": null,
+        "skipped": 0.0,
+        "nan_iterations": 0.0
+      },
+      {
+        "iteration": 2,
+        "lr": 0.0001,
+        "grad_norm": 1.251,
+        "reduced_train_loss": 0.9950534,
+        "skipped": 0.0,
+        "nan_iterations": 0.0
+      }
+    ],
+    "observed_parameter_deltas": null,
+    "log_sha256": "c1d5aa9f6b61844e54fe96787309e6355a5c1322c30756d9ee787d54e1aec896",
+    "rank_log_sha256": "e684d0ad948425b22661e96c1f3941ab6b0248478abd5729b031108ff16e49f5"
+  }
 }

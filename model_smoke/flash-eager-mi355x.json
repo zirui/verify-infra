@@ -1,0 +1,17 @@
+{
+  "experiment": "deepseek_v4_flash--43L-ep8",
+  "world": 8,
+  "ep": 8,
+  "pp": 1,
+  "layers": 43,
+  "experts": 256,
+  "seq": 256,
+  "mtp": 0,
+  "backend": "eager",
+  "status": "forward_oom",
+  "site": "eager_v4_csa_attention: sparse_logits einsum",
+  "requested_GiB": 8,
+  "rank2_pytorch_allocated_GiB": 277.1,
+  "rank2_free_MiB": 656,
+  "log_sha256": "3aebe3178ffddb74618ece11884f3f57121b1458fbb47d37712075cc13c7b2f4"
+}

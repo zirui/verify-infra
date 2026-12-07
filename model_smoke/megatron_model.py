@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +17,19 @@ cli.add_argument("experiment", type=Path)
 cli.add_argument("--check", choices=["model", "weight-row", "train"], default="model")
 options = cli.parse_args()
 path = options.experiment.resolve()
-cfg = yaml.safe_load(path.read_text())
+text = path.read_text()
+cfg = yaml.safe_load(text)
+try:
+    fixture = json.loads(text)
+except json.JSONDecodeError:
+    pass  # An upstream YAML experiment is passed through unchanged.
+else:
+    if fixture != cfg:
+        # PyYAML reads JSON numbers such as 1e-08 as strings. Primus re-reads this file.
+        cfg = fixture
+        scratch = tempfile.TemporaryDirectory()
+        path = Path(scratch.name) / path.name
+        path.write_text(yaml.safe_dump(cfg))
 o = cfg["modules"]["pre_trainer"]["overrides"]
 backend = os.environ["MEGATRON_PATH"]
 world, rank = int(os.environ.get("WORLD_SIZE", 1)), int(os.environ.get("RANK", 0))
