@@ -1,0 +1,80 @@
+# Coverage by resolved Primus model
+
+One row per backend/model binding, not per precision or YAML. The ratio is
+rank-admissible / trainer presets at the pinned defaults on eight GPUs.
+Hardware columns refer to the measured short-run configurations, not to
+all YAMLs in a row. A dash means **not measured here**, not that the model
+cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed last.
+
+| Backend | Model | Layouts | MI355X model/gradient oracle | MI355X trainer |
+|---|---|---:|---|---|
+| megatron | `deepseek_r1_distill_qwen_1.5B.yaml` | 1/1 | full F/B | — |
+| megatron | `deepseek_v2.yaml` | 0/2 | — | — |
+| megatron | `deepseek_v2_lite.yaml` | 5/5 | full F/B | 2 Adam iterations; full recipe: 2 iters |
+| megatron | `deepseek_v3.yaml` | 0/2 | — | 4L proxy: 2 iters; failed: setup |
+| megatron | `deepseek_v4_flash.yaml` | 0/2 | 4-layer prefix | 8L proxy: 2 iters; 8L proxy: 2 iters (compatibility edit); failed: setup |
+| megatron | `diffusion/flux_12b.yaml` | 7/7 | — | — |
+| megatron | `diffusion/flux_12b_rope_fusion.yaml` | 1/1 | — | — |
+| megatron | `diffusion/flux_535m.yaml` | 2/2 | — | — |
+| megatron | `diffusion/flux_535m_fp8.yaml` | 1/1 | — | — |
+| megatron | `glm5.yaml` | 0/2 | — | 4L proxy: 2 iters |
+| megatron | `gpt_oss_120B.yaml` | 0/2 | — | — |
+| megatron | `gpt_oss_20B.yaml` | 3/3 | full F/B | full recipe: 2 iters; full recipe: 2 iters (later revisions) |
+| megatron | `grok1.yaml` | 0/2 | — | — |
+| megatron | `grok2.yaml` | 0/2 | — | 4L proxy: 2 iters |
+| megatron | `kimi_k2.yaml` | 1/2 | — | 4L proxy: 2 iters |
+| megatron | `kimi_k3_8L_official.yaml` | 1/1 | — | — |
+| megatron | `kimi_k3_curve.yaml` | 1/1 | — | 24L proxy: 2 iters |
+| megatron | `lfm2_8B_A1B.yaml` | 2/2 | — | failed: setup; full recipe: 2 iters (compatibility edit) |
+| megatron | `llama2_13B.yaml` | 2/2 | full F/B | — |
+| megatron | `llama2_70B.yaml` | 5/5 | — | — |
+| megatron | `llama2_7B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
+| megatron | `llama3.1_405B.yaml` | 0/2 | — | — |
+| megatron | `llama3.1_70B.yaml` | 2/2 | — | — |
+| megatron | `llama3.1_8B.yaml` | 4/4 | full F/B | — |
+| megatron | `llama3.2_1B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
+| megatron | `llama3.2_3B.yaml` | 2/2 | full F/B | — |
+| megatron | `llama3.3_70B.yaml` | 2/2 | — | — |
+| megatron | `llama3_70B.yaml` | 2/2 | — | — |
+| megatron | `llama3_8B.yaml` | 7/7 | full F/B | — |
+| megatron | `llama4_17B128E.yaml` | 2/2 | — | — |
+| megatron | `llama4_17B16E.yaml` | 2/2 | — | full recipe: 2 iters |
+| megatron | `mamba_370M.yaml` | 1/1 | — | full recipe: 2 iters |
+| megatron | `minimax_m2.5.yaml` | 0/2 | — | 4L proxy: 2 iters; failed: HBM; incomplete: allocation cutoff |
+| megatron | `mixtral_8x22B_v0.1.yaml` | 0/2 | — | — |
+| megatron | `mixtral_8x7B_v0.1.yaml` | 2/2 | full F/B | full recipe: 2 iters |
+| megatron | `qwen2.5_14B.yaml` | 3/3 | full F/B | — |
+| megatron | `qwen2.5_32B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen2.5_3B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
+| megatron | `qwen2.5_72B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen2.5_7B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen3_14B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen3_235B_A22B.yaml` | 0/3 | — | — |
+| megatron | `qwen3_235B_A22B_4layer.yaml` | 1/1 | — | — |
+| megatron | `qwen3_30B_A3B.yaml` | 4/4 | full F/B | full recipe: 2 iters |
+| megatron | `qwen3_32B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen3_4B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
+| megatron | `qwen3_5_35B_A3B.yaml` | 2/2 | — | full recipe: 2 iters |
+| megatron | `qwen3_8B.yaml` | 2/2 | full F/B | — |
+| megatron | `zebra_llama_1B.yaml` | 1/1 | — | full recipe: 2 iters |
+| megatron | `zebra_llama_3B.yaml` | 1/1 | — | — |
+| megatron | `zebra_llama_8B.yaml` | 1/1 | — | — |
+| torchtitan | `deepseek_v3/16B` | 2/2 | full F/B | — |
+| torchtitan | `deepseek_v3/236B` | 2/2 | — | — |
+| torchtitan | `deepseek_v3/671B` | 1/1 | — | — |
+| torchtitan | `gpt_oss/120b` | 2/2 | full F/B (release grads) | — |
+| torchtitan | `gpt_oss/20b` | 2/2 | full F/B | — |
+| torchtitan | `llama3/405B` | 2/2 | — | — |
+| torchtitan | `llama3/70B` | 2/2 | full F/B | — |
+| torchtitan | `llama3/8B` | 2/2 | full F/B | 2 AdamW deltas (SDPA) |
+| torchtitan | `llama4/17bx128e` | 2/2 | — | — |
+| torchtitan | `llama4/17bx16e` | 2/2 | full F/B (release grads) | — |
+| torchtitan | `qwen3/0.6B` | 1/1 | full F/B | 2 AdamW deltas (SDPA); failed: AITER dtype |
+| torchtitan | `qwen3/1.7B` | 1/1 | full F/B | 2 AdamW deltas (SDPA) |
+| torchtitan | `qwen3/14B` | 1/1 | full F/B | — |
+| torchtitan | `qwen3/32B` | 1/1 | full F/B | — |
+| torchtitan | `qwen3/4B` | 1/1 | full F/B | — |
+| torchtitan | `qwen3/8B` | 1/1 | full F/B | — |
+| megatron | `qwen2.5_0.5B.yaml` | extra | full F/B | 2 Adam iterations |
+| megatron | `qwen3_0.6B.yaml` | extra | full F/B | 2 Adam iterations |
+| torchtitan | `qwen3/30B-A3B` | extra | full F/B | — |

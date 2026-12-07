@@ -7,10 +7,13 @@ its logits, and compare the scalar and backward signal to an independent CE
 on the *same* logits. This catches mask/reduction errors; it cannot tell whether
 the model produced the right logits. An optimizer iteration is reported separately.
 
+See the [complete coverage table](coverage.md), including model bindings with no
+runtime evidence. A row is not a qualification of every preset or precision variant.
+
 | Backend | Evidence on MI355X |
 |---|---|
 | [TorchTitan model checks](torchtitan-mi355x.jsonl) | 24 full-depth runs, **13 distinct flavors**. Qwen3 0.6/1.7/4/8/14/32B and 30B-A3B; DeepSeek-V3 16B; Llama 3.1 8/70B; GPT-OSS 20/120B; Llama 4 Scout. Thirteen used Primus patches; eleven also ran the upstream path. Qwen3-30B-A3B is a registry extra, not a shipped MI355X TorchTitan recipe. |
-| [Megatron model checks](megatron-mi355x.jsonl) | Qwen2.5 0.5/3B; Qwen3 0.6/4B and 30B-A3B; DeepSeek-V2 Lite; Llama 3.2 1B; Mixtral 8×7B; GPT-OSS 20B. Additionally, a **4/43-layer V4 Flash prefix**, full width and 256 experts, exercised dense, CSA and HCA attention. |
+| [Megatron model checks](megatron-mi355x.jsonl) | 22 full-depth configurations: Qwen2.5 0.5/3/7/14/32/72B; Qwen3 0.6/4/8/14/32B and 30B-A3B; DeepSeek-R1-Distill-Qwen-1.5B and V2 Lite; Llama 2 7/13B, Llama 3 and 3.1 8B, Llama 3.2 1/3B; Mixtral 8×7B; GPT-OSS 20B. A separate **4/43-layer V4 Flash prefix** exercised dense, CSA and HCA attention with 256 experts. |
 | [Gradient accumulation](accumulation-mi355x.jsonl) | Two unequal microbatches. TorchTitan's actual Qwen3-0.6B `Trainer.train_step` (13+5 targets) matched FP64 CE, with optimizer/scheduler stubbed. In Megatron Qwen2.5-0.5B (17+91 targets), the real DDP finalizer's tied weight-row gradient differed by **0.039%** in relative L2 from the global-token oracle, versus **166%** from a mean of microbatch means. One rank; this checks accumulation, not inter-rank communication. |
 | [Megatron Adam iterations](megatron-adam.jsonl) | Full Qwen2.5-0.5B, Qwen3-0.6B and DeepSeek-V2 Lite: two genuine optimizer iterations each at `lr=2e-5` using `MockGPTDataset`. No NaN or skipped iterations. V2 Lite used 279.56 GiB in the second optimizer iteration; a 60.7 GiB no-optimizer forward/backward does not predict the training memory requirement. |
 
@@ -22,7 +25,7 @@ the model produced the right logits. An optimizer iteration is reported separate
   a finite gradient norm (individual experts may get zero). Maximum measured
   scalar error: `1.29e-6`. 120B and Scout discard each leaf gradient **after**
   measuring it; neither result is a claim that Adam fits on one card.
-* **Megatron:** normally 128 positions (256 for the V4 prefix); every third
+* **Megatron:** normally 128 positions (32 for Qwen2.5-72B, 256 for the V4 prefix); every third
   target masked. Real Primus model builder → `pretrain_gpt.forward_step` →
   Megatron forward/backward schedule. Independent FP32 CE versus every token
   loss (`atol=3e-4`), every logit gradient (`atol=1e-8`, `rtol=0.006`),
@@ -38,6 +41,9 @@ the model produced the right logits. An optimizer iteration is reported separate
   attention and native MLA are different implementations, not two identical
   16B graphs. Static [recipe layouts](../single_node/) do not certify any of
   these kernels, precision variants or model quality.
+  The Qwen2.5-72B probe peaked at 271.08 GiB allocated without an optimizer.
+  Megatron's core RMSNorm epsilon and the Llama 3.2 RoPE scaling factor can
+  differ from released checkpoint configurations even when parameter shapes match.
 
 ### Reproduce a model check
 Use an allocated MI355X, a ROCm PyTorch image with the dependencies of the
@@ -72,3 +78,45 @@ The optimizer run builds the backend's mock-data C++ helper (`make` in the
 scratch Megatron checkout). Run each case in a fresh process: backend patches
 are process-global. A launcher or compiler exception is not a numerical
 counterexample. The JSONL files contain observations, not expected throughput.
+
+### Official Primus trainer checks
+[Eight-rank Megatron](primus-megatron-trainer.jsonl) records the actual command
+arguments, recipe, effective dimensions, source revisions, image, optional
+source edit, metrics per step and errors. The eight MI355Xs were on one node.
+Inputs were random weights and mock tokens. Runs finished on the complete
+40-layer **Qwen3.5-35B-A3B text stack**, 27-layer **DeepSeek V2 Lite with MLA**,
+Qwen3-30B-A3B, GPT-OSS-20B, Mamba 370M, Mixtral 8×7B, and several Llama
+variants. Llama 4 Scout is text-only. The official **8-layer V4 Flash proxy**
+on unmodified sources reached losses `11.89513, 11.86247` and gradient norms
+`4.499, 4.877`. This is separate from the four-layer gradient oracle.
+The LR column is the *logged* scheduler LR; two completed iterations do not
+establish two nonzero parameter deltas when the final logged LR is zero.
+
+To reproduce an eight-rank row, start in its Primus checkout on an allocated
+node in the recorded image, with Megatron at the recorded gitlink. Export
+`PRIMUS_TP=1 PRIMUS_PP=1 PRIMUS_EP=8 PRIMUS_SEQ_LENGTH=256 PRIMUS_MAX_POSITION_EMBEDDINGS=256`
+and execute the row's `argv` as an argument list. For the official V4 proxy
+use the upstream `examples/deepseek-v4/run_deepseek_v4_flash_proxy.sh`, with
+`PRECISION_TYPE=BF16 TRAIN_ITERS=2 PRIMUS_SEQ_LENGTH=512 PRIMUS_NUMA_BIND=0`;
+its recipe copy used `NullTokenizer` and `vocab_size=129279` (EOD adds one).
+Source edits and later-revision results are explicitly marked. In particular:
+* LFM2 failed with the unmodified pins. Its separate compatibility run removes
+  the obsolete `moe_use_legacy_grouped_gemm` argument from the pinned layer specs.
+* The pinned GPT-OSS trainer disables sliding windows and enables a shared
+  expert; the later-revision control restores alternating local attention and
+  removes the shared expert. Neither result checks released weights.
+* GLM-5, Kimi, Grok-2, MiniMax and DeepSeek V3 proxy runs are labeled as such.
+  A successful four-layer MiniMax does not negate an actual 62-layer OOM.
+
+[Single-rank TorchTitan](primus-torchtitan-trainer.jsonl) ran the actual Primus
+CLI, mock dataloader and AdamW on Qwen3-0.6B, Qwen3-1.7B and Llama 3.1-8B
+using native SDPA. Each run has two nonzero measured parameter changes and
+two trainer metric rows. The Qwen3 Turbo/AITER attempt failed **before** its
+first step: FP32 Q/K and BF16 V did not form an accepted input. A standalone
+Turbo model oracle passing under different precision settings does not
+contradict that trainer failure. `argv` records the mount-relative CLI; remap
+`/src/Primus`, `/src/titan` and `/assets` to your own checkouts/tokenizer.
+For Llama the mock run used TorchTitan's test tokenizer. To collect parameter
+deltas on a rerun, prepend `model_smoke/observe_adam` to `PYTHONPATH` and set
+`WITNESS` to a new JSONL output path. The hooks read selected parameters
+immediately before and after the real optimizer call.
