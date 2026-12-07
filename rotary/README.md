@@ -5,6 +5,14 @@ For queries and keys rotated by the same orthogonal matrix `R`,
 the first rotary pair at position 1 is `(cos(1), sin(1))`. BF16 rounding
 can perturb the result slightly; it cannot erase the sine.
 
+[`dot.smt2`](dot.smt2) proves this for arbitrary exact-real query/key pairs
+and any `(c,s)` on the unit circle. It also proves that discarding `s` preserves
+the dot **if and only if** `s=0` or the original dot was zero. This explains
+why a position-zero control alone misses the bug. Run
+`uvx --from z3-solver==4.15.4.0 z3 rotary/dot.smt2` from the repository root;
+expect `sat, unsat, unsat` (feasible premise, neither theorem has a counterexample).
+This algebraic proof does not model BF16 arithmetic or prove the backend code.
+
 [`check.py`](check.py) calls Primus's real TorchTitan DeepSeek classic
 `MultiHeadAttention.forward`, reduced to one four-dimensional head. It taps
 the actual Q/K passed to the inner attention; it does not replace the RoPE
