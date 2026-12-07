@@ -13,9 +13,9 @@ runtime evidence. A row is not a qualification of every preset or precision vari
 | Backend | Evidence on MI355X |
 |---|---|
 | [TorchTitan model checks](torchtitan-mi355x.jsonl) | 24 full-depth runs, **13 distinct flavors**. Qwen3 0.6/1.7/4/8/14/32B and 30B-A3B; DeepSeek-V3 16B; Llama 3.1 8/70B; GPT-OSS 20/120B; Llama 4 Scout. Thirteen used Primus patches; eleven also ran the upstream path. Qwen3-30B-A3B is a registry extra, not a shipped MI355X TorchTitan recipe. |
-| [Megatron model checks](megatron-mi355x.jsonl) | 22 full-depth configurations: Qwen2.5 0.5/3/7/14/32/72B; Qwen3 0.6/4/8/14/32B and 30B-A3B; DeepSeek-R1-Distill-Qwen-1.5B and V2 Lite; Llama 2 7/13B, Llama 3 and 3.1 8B, Llama 3.2 1/3B; Mixtral 8×7B; GPT-OSS 20B. A separate **4/43-layer V4 Flash prefix** exercised dense, CSA and HCA attention with 256 experts. |
+| [Megatron model checks](megatron-mi355x.jsonl) | 26 full-depth configurations: Qwen2.5 0.5/3/7/14/32/72B; Qwen3 0.6/4/8/14/32B and 30B-A3B; DeepSeek-R1-Distill-Qwen-1.5B and V2 Lite; Llama 2 7/13/70B, Llama 3 and 3.1 8/70B, Llama 3.2 1/3B and Llama 3.3 70B; Mixtral 8×7B; GPT-OSS 20B. Shallow checks are separate: the 4-layer V4 Flash prefix and the official 4-layer Qwen3-235B-A22B preset. |
 | [Gradient accumulation](accumulation-mi355x.jsonl) | Two unequal microbatches. TorchTitan's actual Qwen3-0.6B `Trainer.train_step` (13+5 targets) matched FP64 CE, with optimizer/scheduler stubbed. In Megatron Qwen2.5-0.5B (17+91 targets), the real DDP finalizer's tied weight-row gradient differed by **0.039%** in relative L2 from the global-token oracle, versus **166%** from a mean of microbatch means. One rank; this checks accumulation, not inter-rank communication. |
-| [Megatron Adam iterations](megatron-adam.jsonl) | Full Qwen2.5-0.5B, Qwen3-0.6B and DeepSeek-V2 Lite: two genuine optimizer iterations each at `lr=2e-5` using `MockGPTDataset`. No NaN or skipped iterations. V2 Lite used 279.56 GiB in the second optimizer iteration; a 60.7 GiB no-optimizer forward/backward does not predict the training memory requirement. |
+| [Megatron Adam iterations](megatron-adam.jsonl) | Full Qwen2.5-0.5B, Qwen3-0.6B and DeepSeek-V2 Lite: two iterations each at `lr=2e-5`. Zebra-Llama 3B and 8B: two iterations each with the stock Mamba/MLA stack. All five used mock data and had no NaN or skipped iterations. V2 Lite used 279.56 GiB in the second optimizer iteration; a 60.7 GiB no-optimizer forward/backward does not predict training memory. |
 | [DeepSeek V4 Flash decoder](flash-trunk-mi355x.jsonl) | **All 43 decoder layers** and 256 experts, EP8/PP1, original compression schedule, 256 tokens/rank. With Triton v2 attention, all eight ranks passed the masked CE and logit-gradient checks; maximum token CE error `1.91e-6`, masked gradients exactly zero, peak `156.16 GiB`/rank. The [same geometry with eager attention](flash-eager-mi355x.json) exhausted HBM in CSA. No MTP, optimizer, or data-parallel parameter-gradient synchronization; per-rank parameter counts include replicated weights and must not be summed. |
 
 ### What constitutes a pass
@@ -26,7 +26,7 @@ runtime evidence. A row is not a qualification of every preset or precision vari
   a finite gradient norm (individual experts may get zero). Maximum measured
   scalar error: `1.29e-6`. 120B and Scout discard each leaf gradient **after**
   measuring it; neither result is a claim that Adam fits on one card.
-* **Megatron:** normally 128 positions (32 for Qwen2.5-72B, 256 for the V4 prefix); every third
+* **Megatron:** normally 128 positions (32 for Qwen2.5-72B, the Qwen3 four-layer proxy and Llama 70B; 256 for V4 Flash); every third
   target masked. Real Primus model builder → `pretrain_gpt.forward_step` →
   Megatron forward/backward schedule. Independent FP32 CE versus every token
   loss (`atol=3e-4`), every logit gradient (`atol=1e-8`, `rtol=0.006`),
@@ -45,6 +45,10 @@ runtime evidence. A row is not a qualification of every preset or precision vari
   The Qwen2.5-72B probe peaked at 271.08 GiB allocated without an optimizer.
   Megatron's core RMSNorm epsilon and the Llama 3.2 RoPE scaling factor can
   differ from released checkpoint configurations even when parameter shapes match.
+  The Qwen3-235B-A22B four-layer proxy materialized 11.196B parameters, with
+  128 experts and top-8 routing. Its `--fp32router` run used RMSNorm epsilon
+  `1e-6` and FP32 routing; the default run used `1e-5` and the default router
+  dtype. Neither exercised SFT, LoRA, or the full 235B model.
 
 ### Reproduce a model check
 Use an allocated MI355X, a ROCm PyTorch image with the dependencies of the

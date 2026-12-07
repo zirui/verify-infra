@@ -27,15 +27,15 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | megatron | `kimi_k3_curve.yaml` | 1/1 | — | 24L proxy: 2 iters |
 | megatron | `lfm2_8B_A1B.yaml` | 2/2 | — | failed: setup; full recipe: 2 iters (compatibility edit) |
 | megatron | `llama2_13B.yaml` | 2/2 | full F/B | — |
-| megatron | `llama2_70B.yaml` | 5/5 | — | — |
+| megatron | `llama2_70B.yaml` | 5/5 | full F/B | — |
 | megatron | `llama2_7B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
 | megatron | `llama3.1_405B.yaml` | 0/2 | — | — |
-| megatron | `llama3.1_70B.yaml` | 2/2 | — | — |
+| megatron | `llama3.1_70B.yaml` | 2/2 | full F/B | — |
 | megatron | `llama3.1_8B.yaml` | 4/4 | full F/B | — |
 | megatron | `llama3.2_1B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
 | megatron | `llama3.2_3B.yaml` | 2/2 | full F/B | — |
-| megatron | `llama3.3_70B.yaml` | 2/2 | — | — |
-| megatron | `llama3_70B.yaml` | 2/2 | — | — |
+| megatron | `llama3.3_70B.yaml` | 2/2 | full F/B | — |
+| megatron | `llama3_70B.yaml` | 2/2 | full F/B | — |
 | megatron | `llama3_8B.yaml` | 7/7 | full F/B | — |
 | megatron | `llama4_17B128E.yaml` | 2/2 | — | — |
 | megatron | `llama4_17B16E.yaml` | 2/2 | — | full recipe: 2 iters |
@@ -50,15 +50,15 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | megatron | `qwen2.5_7B.yaml` | 2/2 | full F/B | — |
 | megatron | `qwen3_14B.yaml` | 2/2 | full F/B | — |
 | megatron | `qwen3_235B_A22B.yaml` | 0/3 | — | — |
-| megatron | `qwen3_235B_A22B_4layer.yaml` | 1/1 | — | — |
+| megatron | `qwen3_235B_A22B_4layer.yaml` | 1/1 | official 4-layer proxy F/B (no SFT) | — |
 | megatron | `qwen3_30B_A3B.yaml` | 4/4 | full F/B | full recipe: 2 iters |
 | megatron | `qwen3_32B.yaml` | 2/2 | full F/B | — |
 | megatron | `qwen3_4B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
 | megatron | `qwen3_5_35B_A3B.yaml` | 2/2 | — | full recipe: 2 iters |
 | megatron | `qwen3_8B.yaml` | 2/2 | full F/B | — |
 | megatron | `zebra_llama_1B.yaml` | 1/1 | — | full recipe: 2 iters |
-| megatron | `zebra_llama_3B.yaml` | 1/1 | — | — |
-| megatron | `zebra_llama_8B.yaml` | 1/1 | — | — |
+| megatron | `zebra_llama_3B.yaml` | 1/1 | — | 2 Adam iterations |
+| megatron | `zebra_llama_8B.yaml` | 1/1 | — | 2 Adam iterations |
 | torchtitan | `deepseek_v3/16B` | 2/2 | full F/B | — |
 | torchtitan | `deepseek_v3/236B` | 2/2 | — | — |
 | torchtitan | `deepseek_v3/671B` | 1/1 | — | — |
