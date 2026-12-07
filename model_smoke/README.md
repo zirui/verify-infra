@@ -1,0 +1,74 @@
+# Does the loss contract survive a real model forward and backward?
+
+The [loss contract](../loss_normalization/README.md) is about the gradient of
+the objective, not the model name. Here we start **upstream** of that boundary:
+materialize a real, random-initialized BF16 model, run actual layers, intercept
+its logits, and compare the scalar and backward signal to an independent CE
+on the *same* logits. This catches mask/reduction errors; it cannot tell whether
+the model produced the right logits. An optimizer iteration is reported separately.
+
+| Backend | Evidence on MI355X |
+|---|---|
+| [TorchTitan model checks](torchtitan-mi355x.jsonl) | 24 full-depth runs, **13 distinct flavors**. Qwen3 0.6/1.7/4/8/14/32B and 30B-A3B; DeepSeek-V3 16B; Llama 3.1 8/70B; GPT-OSS 20/120B; Llama 4 Scout. Thirteen used Primus patches; eleven also ran the upstream path. Qwen3-30B-A3B is a registry extra, not a shipped MI355X TorchTitan recipe. |
+| [Megatron model checks](megatron-mi355x.jsonl) | Qwen2.5 0.5/3B; Qwen3 0.6/4B and 30B-A3B; DeepSeek-V2 Lite; Llama 3.2 1B; Mixtral 8×7B; GPT-OSS 20B. Additionally, a **4/43-layer V4 Flash prefix**, full width and 256 experts, exercised dense, CSA and HCA attention. |
+| [Gradient accumulation](accumulation-mi355x.jsonl) | Two unequal microbatches. TorchTitan's actual Qwen3-0.6B `Trainer.train_step` (13+5 targets) matched FP64 CE, with optimizer/scheduler stubbed. In Megatron Qwen2.5-0.5B (17+91 targets), the real DDP finalizer's tied weight-row gradient differed by **0.039%** in relative L2 from the global-token oracle, versus **166%** from a mean of microbatch means. One rank; this checks accumulation, not inter-rank communication. |
+| [Megatron Adam iterations](megatron-adam.jsonl) | Full Qwen2.5-0.5B, Qwen3-0.6B and DeepSeek-V2 Lite: two genuine optimizer iterations each at `lr=2e-5` using `MockGPTDataset`. No NaN or skipped iterations. V2 Lite used 279.56 GiB in the second optimizer iteration; a 60.7 GiB no-optimizer forward/backward does not predict the training memory requirement. |
+
+### What constitutes a pass
+* **TorchTitan:** two 16-token sequences, 13 and 5 valid targets. FP64
+  `logsumexp − gather` oracle versus the backend's FP32 sum over BF16 logits.
+  Scalar absolute tolerance `3e-5`; every logit gradient `atol=2e-8`,
+  `rtol=0.005`; ignored positions exactly zero. Every named parameter received
+  a finite gradient norm (individual experts may get zero). Maximum measured
+  scalar error: `1.29e-6`. 120B and Scout discard each leaf gradient **after**
+  measuring it; neither result is a claim that Adam fits on one card.
+* **Megatron:** normally 128 positions (256 for the V4 prefix); every third
+  target masked. Real Primus model builder → `pretrain_gpt.forward_step` →
+  Megatron forward/backward schedule. Independent FP32 CE versus every token
+  loss (`atol=3e-4`), every logit gradient (`atol=1e-8`, `rtol=0.006`),
+  detached report numerator/count, exact zero on masked rows, and a finite
+  nonzero embedding gradient. This is not a hidden-layer or router oracle.
+* **Configuration matters:** short synthetic inputs, random weights, no
+  pretrained checkpoint or convergence test. The Megatron 0.5B/0.6B shapes
+  specialize existing Primus presets. V2 Lite's single-card oracle uses
+  MLA; the stock example can select classic attention. GPT-OSS uses BF16,
+  not released MXFP4 weights; Megatron uses plain RoPE, not long-context
+  YaRN. TorchTitan's GPT-OSS router biases were explicitly zeroed after
+  `to_empty`. Scout uses BF16 expert matmuls. TorchTitan DeepSeek classic
+  attention and native MLA are different implementations, not two identical
+  16B graphs. Static [recipe layouts](../single_node/) do not certify any of
+  these kernels, precision variants or model quality.
+
+### Reproduce a model check
+Use an allocated MI355X, a ROCm PyTorch image with the dependencies of the
+pinned sources, and a writable scratch directory (including kernel caches).
+The one-card runs used image ID
+`sha256:725f5efc888c852740ad08ac6c6b1f7048b9a74b16cb40d0f5b746c5e6efe0d4`,
+PyTorch `2.12.0+rocm10.0.0`, HIP `7.15.26333`. No scheduler, remote path,
+model weights or service credentials are required by the verifiers.
+
+```bash
+# Point to clean checkouts; expose one GPU for the single-rank probes.
+export VERIFY=/path/to/verify-infra
+export PRIMUS_PATH=/path/to/Primus  # 462ae1552236ae7329d449e70c418ed8659e4a56
+export MEGATRON_PATH=$PRIMUS_PATH/third_party/Megatron-LM  # d3528a21301db2d12e92912b3ec025dc8a2ed4d6
+export TITAN=$PRIMUS_PATH/third_party/torchtitan  # 73a0e6979dd10b6b1904098eb3c8f62c18ab87ce
+export PYTHONPATH=$PRIMUS_PATH:$MEGATRON_PATH:$TITAN${PYTHONPATH:+:$PYTHONPATH}
+cd "$(mktemp -d)"
+python "$VERIFY/model_smoke/torchtitan_model.py" qwen3 0.6B primus
+python "$VERIFY/model_smoke/torchtitan_model.py" qwen3 0.6B upstream
+python "$VERIFY/model_smoke/torchtitan_step.py"
+jq -c 'select(.exp_name == "deepseek_v2_lite")' "$VERIFY/model_smoke/megatron-inputs.jsonl" > case.yaml
+CUDA_DEVICE_MAX_CONNECTIONS=1 torchrun --standalone --nproc-per-node=1 "$VERIFY/model_smoke/megatron_model.py" case.yaml
+```
+
+Each [Megatron input](megatron-inputs.jsonl) is a complete JSON-compatible
+Primus YAML experiment. Select `deepseek_v2_lite--train` and pass `--check train`
+for two real Adam iterations, or `qwen2.5_0.5B--tokens` with `--check weight-row`
+for the parameter-gradient oracle.
+For the GPT-OSS-120B and Scout TorchTitan model checks, add
+`--release-leaf-grads` to reproduce their measured memory policy.
+The optimizer run builds the backend's mock-data C++ helper (`make` in the
+scratch Megatron checkout). Run each case in a fresh process: backend patches
+are process-global. A launcher or compiler exception is not a numerical
+counterexample. The JSONL files contain observations, not expected throughput.

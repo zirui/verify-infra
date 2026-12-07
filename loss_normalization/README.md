@@ -76,7 +76,12 @@ python3 -m torch.distributed.run --standalone --nproc-per-node=2 \
 
 Check all four combinations of `--ragged` and `--per-token`. Only `--ragged`
 alone should emit `status=mismatch` and exit 1. A launcher failure with no
-report is never a witness. Use `--device rocm` for RCCL.
+report is never a witness. The [four MI355X/RCCL records](megatron-mi355x.jsonl)
+show a maximum gradient error of `0.0486111` for that counterexample and
+exactly zero for the three controls. Use `--device rocm` to replay on GPU.
+The [full Qwen accumulation checks](../model_smoke/accumulation-mi355x.jsonl)
+exercise actual trainer/schedule backward on model logits and a tied parameter
+row; they complement, rather than replace, this two-rank boundary check.
 
 ### Source → model
 

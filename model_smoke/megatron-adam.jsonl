@@ -1,0 +1,6 @@
+{"model": "deepseek_v2_lite--train", "step": 1, "of": 2, "lr": 2e-05, "loss": 12.01939, "grad_norm": 123.707, "skipped": 0, "nan": 0}
+{"model": "deepseek_v2_lite--train", "step": 2, "of": 2, "lr": 2e-05, "loss": 11.94153, "grad_norm": 124.723, "skipped": 0, "nan": 0}
+{"model": "qwen2.5_0.5B--train", "step": 1, "of": 2, "lr": 2e-05, "loss": 11.95763, "grad_norm": 38.87, "skipped": 0, "nan": 0}
+{"model": "qwen2.5_0.5B--train", "step": 2, "of": 2, "lr": 2e-05, "loss": 11.94548, "grad_norm": 31.917, "skipped": 0, "nan": 0}
+{"model": "qwen3_0.6B--train", "step": 1, "of": 2, "lr": 2e-05, "loss": 11.96078, "grad_norm": 55.36, "skipped": 0, "nan": 0}
+{"model": "qwen3_0.6B--train", "step": 2, "of": 2, "lr": 2e-05, "loss": 11.96102, "grad_norm": 46.496, "skipped": 0, "nan": 0}
