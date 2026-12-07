@@ -120,3 +120,13 @@ For Llama the mock run used TorchTitan's test tokenizer. To collect parameter
 deltas on a rerun, prepend `model_smoke/observe_adam` to `PYTHONPATH` and set
 `WITNESS` to a new JSONL output path. The hooks read selected parameters
 immediately before and after the real optimizer call.
+
+The [FLUX 535M diffusion trainer](flux535m-mi355x.json) did **not** finish
+its first forward. With the image's inherited `NVTE_FLASH_ATTN=0`, the auto
+attention backend rejected the configuration. Unsetting `NVTE_FLASH_ATTN`,
+`NVTE_FUSED_ATTN`, and `NVTE_UNFUSED_ATTN` allowed the 535.3M model and
+optimizer to initialize, but the single-stream block's MLP output projection
+raised `HIPBLASLT Error: 6` on synthetic 256px inputs. Requesting rocBLAS
+also hit the same hipBLASLt path. Reproduce with the `flux_535m--train`
+input and `--check train`; no token-CE oracle applies to this diffusion run.
+This is distinct from the [FLUX.1-dev loss-boundary replay](../loss_normalization/).

@@ -15,7 +15,7 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | megatron | `deepseek_v4_flash.yaml` | 0/2 | 4-layer prefix | 8L proxy: 2 iters; 8L proxy: 2 iters (compatibility edit); failed: setup |
 | megatron | `diffusion/flux_12b.yaml` | 7/7 | — | — |
 | megatron | `diffusion/flux_12b_rope_fusion.yaml` | 1/1 | — | — |
-| megatron | `diffusion/flux_535m.yaml` | 2/2 | — | — |
+| megatron | `diffusion/flux_535m.yaml` | 2/2 | — | failed: TE hipBLASLt forward |
 | megatron | `diffusion/flux_535m_fp8.yaml` | 1/1 | — | — |
 | megatron | `glm5.yaml` | 0/2 | — | 4L proxy: 2 iters |
 | megatron | `gpt_oss_120B.yaml` | 0/2 | — | — |

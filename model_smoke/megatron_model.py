@@ -18,7 +18,6 @@ options = cli.parse_args()
 path = options.experiment.resolve()
 cfg = yaml.safe_load(path.read_text())
 o = cfg["modules"]["pre_trainer"]["overrides"]
-name, seq, vocab = cfg["exp_name"], o["seq_length"], o["vocab_size"] + 1
 backend = os.environ["MEGATRON_PATH"]
 world, rank = int(os.environ.get("WORLD_SIZE", 1)), int(os.environ.get("RANK", 0))
 if options.check == "weight-row" and world != 1:
@@ -26,13 +25,14 @@ if options.check == "weight-row" and world != 1:
 start = time.monotonic()
 rt = PrimusRuntime(SimpleNamespace(config=str(path), data_path="./data", backend_path=backend))
 if options.check == "train":
-    if o["skip_train"]:
+    if o.get("skip_train"):
         cli.error("optimizer check requires skip_train=false")
     # Primus skips the CUDA-only Megatron compile phase, including this CPU helper.
     import subprocess
     subprocess.run(["make", "-C", str(Path(backend) / "megatron/core/datasets")], check=True)
     rt.run_train_module("pre_trainer")
     sys.exit(0)
+name, seq, vocab = cfg["exp_name"], o["seq_length"], o["vocab_size"] + 1
 trainer = rt.setup_model_only()
 from megatron.core.pipeline_parallel import get_forward_backward_func
 from megatron.training import get_args
