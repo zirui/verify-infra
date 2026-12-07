@@ -8,6 +8,7 @@ to every prediction as an unsplit batch. Ignored tokens contribute zero.
 | Model of the implementation | Assumptions |
 |---|---|
 | TorchTitan: sum valid CE within each block; divide by the global valid count; SUM block/rank contributions. | Non-pipeline eager path. A block or rank may be fully masked, but the global batch may not. DP gradient division is disabled. |
+| Megatron GPT (three-value callback): masked local loss sum and count; by default divide by the **local** count and the number of microbatches, then average dense DP gradients. | Matches the global token-mean contract when the valid count is the same in every block. With `calculate_per_token_loss=true`, SUM gradients first and divide by the global count at finalization. CP=1; excludes auxiliary/expert/MTP gradients. |
 | Primus diffusion: mean MSE within a block; divide by accumulation steps; average across DP ranks. | Every rank completes all accumulation steps and every block has the same positive latent element count. |
 
 Equal block size matters: averaging a one-element block of zeros and a
@@ -39,6 +40,43 @@ step; the two-step replay also exercises the trainer's accumulation path.
    packed positions per microbatch. The FLUX check should fail and the token
    check should still pass. This does not establish that the stock recipe
    emits such batches.
+
+### Why a correct scalar loss is not enough
+
+[`prove.py`](prove.py) checks three obligations with Z3 in exact real
+arithmetic. Counts need not be bounded by two ranks or three elements. For
+two blocks with counts `n,m > 0` and sums `a,b`, the mean of the means agrees
+with the global token mean iff `n=m` **or** `a/n=b/m`. The second condition
+can hide the wrong gradient. A tagged valid element in a block of size `n`
+gets weight `1/(n × steps × ranks)` under block averaging, versus `1/N` for
+global valid count `N`. These coefficients agree iff `n × steps × ranks=N`.
+Global division commutes with addition when the denominator is shared.
+These are algebraic proofs, not proofs of floating-point code or collectives.
+
+`megatron.py` checks the other side of that distinction on real tensors.
+It executes the pinned [GPT loss and report](https://github.com/NVIDIA/Megatron-LM/blob/d3528a21301db2d12e92912b3ec025dc8a2ed4d6/pretrain_gpt.py#L119-L129),
+[schedule division](https://github.com/NVIDIA/Megatron-LM/blob/d3528a21301db2d12e92912b3ec025dc8a2ed4d6/megatron/core/pipeline_parallel/schedules.py#L238-L245),
+and [per-token finalization](https://github.com/NVIDIA/Megatron-LM/blob/d3528a21301db2d12e92912b3ec025dc8a2ed4d6/megatron/core/distributed/finalize_model_grads.py#L485-L501).
+It models the effective [dense DP SUM/AVG](https://github.com/NVIDIA/Megatron-LM/blob/d3528a21301db2d12e92912b3ec025dc8a2ed4d6/megatron/core/distributed/distributed_data_parallel.py#L257-L291),
+not the DDP hooks, and derives the reported token mean from the callback's
+detached numerator/count pair, not by reading a trainer log.
+
+With valid counts `[[2,0],[4,3]]`, recombining those reports gives the correct
+mean `8.666667` in **both** modes. Under default normalization a valid token
+in the first block receives weight `0.125` instead of `1/9`. Per-token mode
+restores `1/9`. An unequal-count *global-token-mean* objective is incompatible
+with the default block-mean policy; this is not evidence that a specific model
+recipe generated that mask or that Megatron violates its documented policy.
+
+```bash
+uv run loss_normalization/prove.py
+python3 -m torch.distributed.run --standalone --nproc-per-node=2 \
+  loss_normalization/megatron.py --megatron /path/to/Megatron-LM --device cpu
+```
+
+Check all four combinations of `--ragged` and `--per-token`. Only `--ragged`
+alone should emit `status=mismatch` and exit 1. A launcher failure with no
+report is never a witness. Use `--device rocm` for RCCL.
 
 ### Source → model
 

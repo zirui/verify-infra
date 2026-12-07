@@ -1,10 +1,16 @@
 # verify-infra
 
-Small, executable correctness contracts for AI infrastructure. Each directory owns
-one property, a model check, an implementation replay, and the evidence for its
-claims. There is no agent runtime or training launcher.
+Small, executable correctness contracts for AI infrastructure. Each case owns
+its specification, source bindings, oracle and evidence. There is no agent
+runtime or scheduler.
 
-## First contract: loss normalization
+| Question | Strongest evidence in this repository |
+|---|---|
+| [Does the SFT mask supervise the next token?](target_mask/README.md) | Actual Primus counterexample: non-packed DeepSeek V2 Lite SFT can select padding instead of the answer. Packed control passes on the same input. |
+| [Is one update invariant under partitioning?](loss_normalization/README.md) | Three unbounded exact-real Z3 obligations, finite rational checks, and pinned distributed tensor replays. In Megatron, a correct reported token mean can hide incorrect gradient weights for a global-token-mean objective. |
+| [Can a preset tile eight ranks?](single_node/README.md) | All 140 Primus Megatron/TorchTitan MI355X example trainer YAMLs classified (129 LLM, 11 diffusion). 116 integer witnesses also checked with backend rank constructors. This is not a GPU execution count. |
+
+## Loss normalization
 
 Splitting one update across data-parallel ranks and accumulation steps must give
 each valid loss element the same weight as in an unsplit batch. A training run
@@ -14,6 +20,7 @@ can have finite loss and still violate this property.
 |---|---|
 | [Llama 3.1 8B BF16](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/examples/torchtitan/configs/MI355X/llama3.1_8B-BF16-pretrain.yaml) | TorchTitan masked token CE sum / global valid-token count |
 | [GPT-OSS 20B BF16](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/examples/torchtitan/configs/MI355X/gpt_oss_20B-BF16-pretrain.yaml) | Same TorchTitan loss and non-pipeline trainer, not a second independent implementation |
+| [DeepSeek V2 Lite BF16](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/examples/megatron/configs/MI355X/deepseek_v2_lite-BF16-pretrain.yaml) | Standard Megatron GPT masked loss, schedule and dense-gradient normalization at CP=1; not expert/auxiliary gradient reduction |
 | [FLUX.1-dev](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/examples/diffusion/configs/MI355X/flux.1_dev_t2i-pretrain.yaml) | Primus diffusion MSE over packed latent elements / accumulation steps |
 
 ```bash
