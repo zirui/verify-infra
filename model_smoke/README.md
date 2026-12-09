@@ -142,3 +142,24 @@ also hit the same hipBLASLt path. Select `flux_535m--train` (default) or
 `flux_535m--local` (control), unset the three flags and use `--check train`.
 No token-CE oracle applies to this diffusion run.
 This is distinct from the [FLUX.1-dev loss-boundary replay](../loss_normalization/).
+
+### Distributed LLM updates
+
+[Single-node MI355X records](distributed-mi355x.jsonl) separate three questions. A successful trainer invocation is not automatically a numerical check; a check on one parameter row is not an oracle for every trainable tensor.
+
+* **Megatron.** `--check update-row` reuses the `weight-row` probe. On rank `r` two distinct microbatches have `17+r` and `91-2r` valid targets. One vocabulary ID is a target but never an input. For its final projection row the independent gradient is `sum((p_id - is_target_id) * hidden) / global_valid_count` over all valid tokens on all ranks. This also works with a tied embedding. Compare the real DDP-finalized `main_grad`, then step the actual optimizer and compare the BF16 weight delta to the rounded first-step Adam prediction. No clipping/decay; `lr=0.002`, `eps=0.01`. Relative L2 gates are 1.2% for the row gradient and 5% for its delta; the mean-of-means control must be distinguishable. TP/PP/CP are 1; the head is replicated even when experts are sharded. This is not an expert-gradient oracle. Separate `--check train` rows run Primus pretraining with its mock dataloader; metrics are read from the last rank's debug log, not inferred from exit code.
+* **TorchTitan.** The real Primus trainer ran two steps with two DP shards, mock inputs, sequence length 128 and Turbo disabled. The existing read-only AdamW hook records a nonzero rank-0 shard change at each step. These are observed updates, not an independent global-token reference. The Qwen test tokenizer assets were reused for mock inputs, including DeepSeek; no tokenizer/model quality claim.
+* **Native PyTorch.** [`native_fsdp.py`](native_fsdp.py) uses the pinned upstream TorchTitan **model definitions only**. PyTorch `fully_shard` wraps every block and the root; the trainer, reduction scaling and AdamW call are not TorchTitan's. For ranks with 29 and 15 valid targets, it checks the reduced output gradient and the first FP32 parameter delta against an FP64 row reference (relative L2 <1.5% for each). Read only the row on its owner shard and broadcast that row; do not all-gather the vocabulary matrix to check a single row. BF16 compute, FP32 reduction and master weights, one update, no weight decay. The DeepSeek path supplies its registered flex-attention mask. No backend source edits or checkpoints are required.
+
+Use the Primus, Megatron and TorchTitan revisions and ROCm image above, two (or eight) visible MI355Xs and a writable scratch directory. Inputs are random weights and synthetic tokens. For example:
+
+```bash
+log="$VERIFY/model_smoke/distributed-mi355x.jsonl"
+jq -c 'select(.run == "qwen35-ep8") | .experiment' "$log" > case.yaml
+CUDA_DEVICE_MAX_CONNECTIONS=1 torchrun --standalone --nproc-per-node=8 \
+  "$VERIFY/model_smoke/megatron_model.py" case.yaml --check update-row
+# Select qwen35-blocks for the expected mismatch, not a launch error.
+torchrun --standalone --nproc-per-node=2 "$VERIFY/model_smoke/native_fsdp.py" llama3 8B
+```
+
+For the TorchTitan trainer rows, replay `argv` with `/case/p`, `/case/t` and `/assets` remapped to the pinned source trees and tokenizer cache. Set `PYTHONPATH` and `WITNESS` as in the single-rank instructions. The JSONL includes run exit codes and SHA-256 hashes of the measured logs.

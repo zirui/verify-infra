@@ -8,7 +8,7 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 
 | Backend | Model | Layouts | MI355X model/gradient oracle | MI355X trainer |
 |---|---|---:|---|---|
-| megatron | `deepseek_r1_distill_qwen_1.5B.yaml` | 1/1 | full F/B | — |
+| megatron | `deepseek_r1_distill_qwen_1.5B.yaml` | 1/1 | full F/B; DP2 output-row check | 1 probed Adam step |
 | megatron | `deepseek_v2.yaml` | 0/2 | — | — |
 | megatron | `deepseek_v2_lite.yaml` | 5/5 | full F/B | 2 Adam iterations; full recipe: 2 iters |
 | megatron | `deepseek_v3.yaml` | 0/2 | — | 4L proxy: 2 iters; failed: setup |
@@ -23,43 +23,43 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | megatron | `grok1.yaml` | 0/2 | — | — |
 | megatron | `grok2.yaml` | 0/2 | — | 4L proxy: 2 iters |
 | megatron | `kimi_k2.yaml` | 1/2 | — | 4L proxy: 2 iters |
-| megatron | `kimi_k3_8L_official.yaml` | 1/1 | — | — |
+| megatron | `kimi_k3_8L_official.yaml` | 1/1 | — | Not measured; the [official-width recipe](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/examples/megatron/configs/MI355X/kimi_k3-BF16-8L-official.yaml) is sized for ≥4 nodes, despite integer-admissible EP8. |
 | megatron | `kimi_k3_curve.yaml` | 1/1 | — | 24L proxy: 2 iters |
 | megatron | `lfm2_8B_A1B.yaml` | 2/2 | — | failed: setup; full recipe: 2 iters (compatibility edit) |
-| megatron | `llama2_13B.yaml` | 2/2 | full F/B | — |
+| megatron | `llama2_13B.yaml` | 2/2 | full F/B; DP2 output-row check | 1 probed Adam step |
 | megatron | `llama2_70B.yaml` | 5/5 | full F/B | — |
 | megatron | `llama2_7B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
 | megatron | `llama3.1_405B.yaml` | 0/2 | — | — |
-| megatron | `llama3.1_70B.yaml` | 2/2 | full F/B | — |
-| megatron | `llama3.1_8B.yaml` | 4/4 | full F/B | — |
+| megatron | `llama3.1_70B.yaml` | 2/2 | full F/B | TP8: 2 iters |
+| megatron | `llama3.1_8B.yaml` | 4/4 | full F/B; DP2 output-row gradient and Adam delta | DP2: 2 iters |
 | megatron | `llama3.2_1B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
-| megatron | `llama3.2_3B.yaml` | 2/2 | full F/B | — |
+| megatron | `llama3.2_3B.yaml` | 2/2 | full F/B; DP2 output-row check | 1 probed Adam step |
 | megatron | `llama3.3_70B.yaml` | 2/2 | full F/B | — |
 | megatron | `llama3_70B.yaml` | 2/2 | full F/B | — |
-| megatron | `llama3_8B.yaml` | 7/7 | full F/B | — |
+| megatron | `llama3_8B.yaml` | 7/7 | full F/B; DP2 output-row check | 1 probed Adam step |
 | megatron | `llama4_17B128E.yaml` | 2/2 | — | — |
 | megatron | `llama4_17B16E.yaml` | 2/2 | — | full recipe: 2 iters |
 | megatron | `mamba_370M.yaml` | 1/1 | — | full recipe: 2 iters |
 | megatron | `minimax_m2.5.yaml` | 0/2 | — | 4L proxy: 2 iters; failed: HBM; incomplete: allocation cutoff |
 | megatron | `mixtral_8x22B_v0.1.yaml` | 0/2 | — | — |
 | megatron | `mixtral_8x7B_v0.1.yaml` | 2/2 | full F/B | full recipe: 2 iters |
-| megatron | `qwen2.5_14B.yaml` | 3/3 | full F/B | — |
-| megatron | `qwen2.5_32B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen2.5_14B.yaml` | 3/3 | full F/B; DP2 output-row check | 1 probed Adam step |
+| megatron | `qwen2.5_32B.yaml` | 2/2 | full F/B | TP2: 2 iters |
 | megatron | `qwen2.5_3B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
-| megatron | `qwen2.5_72B.yaml` | 2/2 | full F/B | — |
-| megatron | `qwen2.5_7B.yaml` | 2/2 | full F/B | — |
-| megatron | `qwen3_14B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen2.5_72B.yaml` | 2/2 | full F/B | TP8: 2 iters |
+| megatron | `qwen2.5_7B.yaml` | 2/2 | full F/B; DP2 output-row gradient and Adam delta | 1 probed optimizer step (not CLI) |
+| megatron | `qwen3_14B.yaml` | 2/2 | full F/B; DP2 output-row check | 1 probed Adam step |
 | megatron | `qwen3_235B_A22B.yaml` | 0/3 | — | — |
 | megatron | `qwen3_235B_A22B_4layer.yaml` | 1/1 | official 4-layer proxy F/B (no SFT) | — |
 | megatron | `qwen3_30B_A3B.yaml` | 4/4 | full F/B | full recipe: 2 iters |
-| megatron | `qwen3_32B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen3_32B.yaml` | 2/2 | full F/B | TP2: 2 iters |
 | megatron | `qwen3_4B.yaml` | 2/2 | full F/B | full recipe: 2 iters |
-| megatron | `qwen3_5_35B_A3B.yaml` | 2/2 | — | full recipe: 2 iters |
-| megatron | `qwen3_8B.yaml` | 2/2 | full F/B | — |
+| megatron | `qwen3_5_35B_A3B.yaml` | 2/2 | full text stack: EP8 output-row gradient + Adam delta; block-mean counterexample | full recipe: 2 iters; EP2 unsharded Adam OOM |
+| megatron | `qwen3_8B.yaml` | 2/2 | full F/B; DP2 output-row gradient and Adam delta | DP2: 2 iters |
 | megatron | `zebra_llama_1B.yaml` | 1/1 | — | full recipe: 2 iters |
 | megatron | `zebra_llama_3B.yaml` | 1/1 | — | 2 Adam iterations |
 | megatron | `zebra_llama_8B.yaml` | 1/1 | — | 2 Adam iterations |
-| torchtitan | `deepseek_v3/16B` | 2/2 | full F/B | — |
+| torchtitan | `deepseek_v3/16B` | 2/2 | full F/B | DP shard 2, EP1: 2 measured updates |
 | torchtitan | `deepseek_v3/236B` | 2/2 | — | — |
 | torchtitan | `deepseek_v3/671B` | 1/1 | — | — |
 | torchtitan | `gpt_oss/120b` | 2/2 | full F/B (release grads) | — |
@@ -71,10 +71,14 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | torchtitan | `llama4/17bx16e` | 2/2 | full F/B (release grads) | — |
 | torchtitan | `qwen3/0.6B` | 1/1 | full F/B | 2 AdamW deltas (SDPA); failed: AITER dtype |
 | torchtitan | `qwen3/1.7B` | 1/1 | full F/B | 2 AdamW deltas (SDPA) |
-| torchtitan | `qwen3/14B` | 1/1 | full F/B | — |
-| torchtitan | `qwen3/32B` | 1/1 | full F/B | — |
-| torchtitan | `qwen3/4B` | 1/1 | full F/B | — |
-| torchtitan | `qwen3/8B` | 1/1 | full F/B | — |
+| torchtitan | `qwen3/14B` | 1/1 | full F/B | DP shard 2: 2 measured updates |
+| torchtitan | `qwen3/32B` | 1/1 | full F/B | DP shard 2: 2 measured updates |
+| torchtitan | `qwen3/4B` | 1/1 | full F/B | DP shard 2: 2 measured updates |
+| torchtitan | `qwen3/8B` | 1/1 | full F/B | DP shard 2: 2 measured updates |
 | megatron | `qwen2.5_0.5B.yaml` | extra | full F/B | 2 Adam iterations |
 | megatron | `qwen3_0.6B.yaml` | extra | full F/B | 2 Adam iterations |
 | torchtitan | `qwen3/30B-A3B` | extra | full F/B | — |
+
+**Native PyTorch FSDP2, separate from the TorchTitan trainer:** Llama 3.1-8B, DeepSeek-V3-16B, Qwen3 dense (0.6/1.7/4/8/14/32B) and Qwen3-30B-A3B each ran all layers and one sharded AdamW update on two MI355Xs, with an independent output-row gradient and update check. Only model definitions came from TorchTitan. See [the distributed records](distributed-mi355x.jsonl) and [probe scopes](README.md#distributed-llm-updates).
+
+GLM-3.5 and MiMo are not bindings in this inventory. GLM-5 is a different model. Missing bindings and unmeasured rows are not proof that a family cannot train on one node.

@@ -14,7 +14,7 @@ from primus.core.runtime.train_runtime import PrimusRuntime
 
 cli = argparse.ArgumentParser(description=__doc__)
 cli.add_argument("experiment", type=Path)
-cli.add_argument("--check", choices=["model", "weight-row", "train"], default="model")
+cli.add_argument("--check", choices=["model", "weight-row", "update-row", "train"], default="model")
 options = cli.parse_args()
 path = options.experiment.resolve()
 text = path.read_text()
@@ -56,9 +56,9 @@ model = unwrap_model(trainer.model)[0]
 args = get_args()
 assert args.padded_vocab_size == vocab, (args.padded_vocab_size, vocab)
 assert args.tensor_model_parallel_size == args.pipeline_model_parallel_size == args.context_parallel_size == 1
-if options.check == "weight-row":
+if options.check in ("weight-row", "update-row"):
     from tokenmean import verify
-    verify(trainer, model, seq, vocab)
+    verify(trainer, model, seq, vocab, update=options.check == "update-row")
     torch.distributed.destroy_process_group()
     sys.exit(0)
 print("MODEL", type(model), sum(p.numel() for p in model.parameters()), type(model.decoder.layers[0]))
