@@ -13,18 +13,25 @@ from tokenizers import Tokenizer
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--primus", type=Path, required=True, help="trusted clean Primus checkout")
+    source = cli.add_mutually_exclusive_group(required=True)
+    source.add_argument("--primus", type=Path, help="replay a clean Primus checkout")
+    source.add_argument("--candidate", type=Path, help="check a modified Primus worktree")
     cli.add_argument("--tokenizer", type=Path, required=True, help="Hugging Face tokenizer.json")
     cli.add_argument("--pad-id", type=int, required=True)
     args = cli.parse_args()
-    root = args.primus.resolve()
+    root = (args.candidate or args.primus).resolve()
     revision = subprocess.check_output(["git", "-C", root, "rev-parse", "HEAD"], text=True).strip()
-    if subprocess.check_output(["git", "-C", root, "status", "--porcelain", "--", "primus"]):
+    if args.primus and subprocess.check_output(["git", "-C", root, "status", "--porcelain", "--", "primus"]):
         cli.error("need clean Primus sources")
     sys.path.insert(0, str(root))
     from primus.backends.megatron.sft.formatters import create_formatter
     from primus.backends.megatron.sft.packing import _build_packed_sequence, _tokenize_no_pad
     from primus.backends.megatron.sft.preprocessing import normalize_sft_sample, tokenize_formatted_sft_sample
+
+    bindings = {}
+    for fn in (create_formatter, _build_packed_sequence, _tokenize_no_pad, normalize_sft_sample, tokenize_formatted_sft_sample):
+        path = Path(sys.modules[fn.__module__].__file__).resolve()
+        bindings[str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
 
     sample = normalize_sft_sample({"instruction": "Reply.", "output": "~~"})
     text = create_formatter("alpaca").format_sample(sample)
@@ -51,6 +58,6 @@ if __name__ == "__main__":
             checks.append(dict(case=case, path=path, expected_positions=positions, positions=observed,
                                expected_targets=targets, targets=selected,
                                status="pass" if (positions, targets) == (observed, selected) else "mismatch"))
-    print(json.dumps(dict(primus=revision, tokenizer_sha256=hashlib.sha256(args.tokenizer.read_bytes()).hexdigest(),
+    print(json.dumps(dict(primus=revision, root=str(root), bindings=bindings, tokenizer_sha256=hashlib.sha256(args.tokenizer.read_bytes()).hexdigest(),
                           pad_id=args.pad_id, checks=checks)))
     raise SystemExit(int(any(c["status"] != "pass" for c in checks)))

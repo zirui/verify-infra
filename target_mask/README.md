@@ -43,6 +43,8 @@ curl -fL 'https://huggingface.co/Qwen/Qwen3-30B-A3B/resolve/ad44e777bcd18fa416d9
 python3 target_mask/check.py --primus /path/to/Primus --tokenizer /tmp/qwen-tokenizer.json --pad-id 151643
 ```
 
+To check a modified worktree instead, replace `--primus DIR` with `--candidate DIR`. The oracle and tokenizer remain outside that tree; the report includes the resolved root, HEAD and hashes of the bound helper sources (HEAD alone does not identify uncommitted edits). Use a fresh process and an isolated candidate worktree. `--primus` retains the clean-source requirement.
+
 Each invocation exits 1 **with six checks** on the observed revision. Exit 0
 means the specification held for all six checks; an exception is not evidence
 of a mask mismatch.
