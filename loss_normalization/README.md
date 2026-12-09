@@ -141,3 +141,33 @@ single node and image `sha256:725f5efc888c852740ad08ac6c6b1f7048b9a74b16cb40d0f5
 | Baseline | pass · 7.45e-9 | pass · 0 |
 | Inject a second DP average | mismatch · 0.0474 | mismatch · 0.00537 |
 | Relax the equal-size precondition | pass · 7.45e-9 | mismatch · 0.00716 |
+
+## One real FSDP2 update
+
+[`fsdp_step.py`](fsdp_step.py) runs the pinned Primus diffusion **`FSDP2Trainer.train()`**, including its distributed sampler, FLUX flow-matching loss, two microbatches per rank, deferred gradient synchronization, native sharding and AdamW. Only the denoiser and data are fixtures: the denoiser adds 64 trainable channel biases, each rank owns 32, and each of the four samples has its own fixed noise/timestep seed. No pretrained weights, clipping, decay, or model-quality claim.
+
+With zero clean latents the noisy input is `t * noise` and the target is `noise`. The independent reference recreates those draws, packs them using pixel unshuffle, concatenates **all residual elements** and differentiates one mean square in FP64 on CPU. Immediately before the real optimizer step the probe gathers the already-reduced gradient shards; afterwards it gathers weights and checks every delta against `-lr * g / (abs(g) + eps)` (first AdamW step, zero decay). A non-negligible `eps=0.1` makes this update sensitive to gradient scale, not just sign. Neither gather implements the training reduction.
+
+| Two MI355X, one update | Max gradient error | Max parameter-delta error | Result |
+|---|---:|---:|---|
+| Stock BF16, equal blocks | 8.90e-5 | 1.60e-5 | Pass |
+| Stock BF16, unequal blocks | 1.23e-2 | 1.89e-3 | Mismatch with global element mean |
+| Stock FP32, equal blocks | — | — | First forward raises `AttributeError`; no update |
+| FP32 policy repair, equal blocks | 3.61e-9 | 1.38e-8 | Pass |
+| Same repair, unequal blocks | 1.22e-2 | 1.89e-3 | Mismatch with global element mean |
+
+BF16 absolute tolerances are `5e-4` (gradient) and `1e-4` (delta); FP32 uses `1e-7` for both; relative tolerance `1e-5`. Unequal blocks deliberately violate the equal-element-count premise. The mismatch is **not evidence that the shipped fixed-resolution recipe emits ragged batches**. Conversely the FP32 crash is a concrete compatibility failure, not a failed numerical comparison. [All five records](fsdp-mi355x.jsonl) include source edit, image and log hash. Source bindings: [FSDP2 policy and wrapping](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/diffusion/trainers/fsdp2.py#L110-L255), [sync control](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/diffusion/trainers/fsdp2.py#L346-L369), and [accumulation through optimizer step](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/diffusion/trainers/base.py#L1095-L1133).
+
+To reproduce in the recorded image with two visible GPUs, a trusted Primus Git clone and a writable scratch directory:
+
+```bash
+probe=/absolute/path/to/verify-infra/loss_normalization/fsdp_step.py
+mkdir stock
+git -C /path/to/Primus archive 462ae1552236ae7329d449e70c418ed8659e4a56 primus | tar -x -C stock
+export PYTHONPATH="$PWD/stock"
+torchrun --standalone --nproc-per-node=2 "$probe"             # pass
+torchrun --standalone --nproc-per-node=2 "$probe" --ragged    # numerical mismatch, exit 1
+torchrun --standalone --nproc-per-node=2 "$probe" --fp32      # pre-forward exception on recorded image
+```
+
+For the FP32 control copy `stock` to `control`, change only `mp_policy = None` to `mp_policy = MixedPrecisionPolicy()` in `control/primus/backends/diffusion/trainers/fsdp2.py`, set `PYTHONPATH="$PWD/control"` and repeat `--fp32` with and without `--ragged`. No edit is required for the BF16 runs. This is the native diffusion trainer update path, **not** the Megatron FLUX 535M smoke test or a full FLUX.1-dev training run.
