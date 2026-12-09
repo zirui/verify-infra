@@ -59,7 +59,7 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | megatron | `zebra_llama_1B.yaml` | 1/1 | — | full recipe: 2 iters |
 | megatron | `zebra_llama_3B.yaml` | 1/1 | — | 2 Adam iterations |
 | megatron | `zebra_llama_8B.yaml` | 1/1 | — | 2 Adam iterations |
-| torchtitan | `deepseek_v3/16B` | 2/2 | full F/B | DP shard 2, EP1: 2 measured updates |
+| torchtitan | `deepseek_v3/16B` | 2/2 | full F/B; [one routed layer: EP1/EP2 expert gradients](../expert_parallel/README.md) | DP shard 2: EP1 and EP2; 2 measured updates per run; EP2 combine dtype finding |
 | torchtitan | `deepseek_v3/236B` | 2/2 | — | — |
 | torchtitan | `deepseek_v3/671B` | 1/1 | — | — |
 | torchtitan | `gpt_oss/120b` | 2/2 | full F/B (release grads) | — |
@@ -77,7 +77,7 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | torchtitan | `qwen3/8B` | 1/1 | full F/B | DP shard 2: 2 measured updates |
 | megatron | `qwen2.5_0.5B.yaml` | extra | full F/B | 2 Adam iterations |
 | megatron | `qwen3_0.6B.yaml` | extra | full F/B | 2 Adam iterations |
-| torchtitan | `qwen3/30B-A3B` | extra | full F/B | — |
+| torchtitan | `qwen3/30B-A3B` | extra | full F/B; [one routed layer: EP1/EP2 expert gradients](../expert_parallel/README.md) | — |
 
 **Native PyTorch FSDP2, separate from the TorchTitan trainer:** Llama 3.1-8B, DeepSeek-V3-16B, Qwen3 dense (0.6/1.7/4/8/14/32B) and Qwen3-30B-A3B each ran all layers and one sharded AdamW update on two MI355Xs, with an independent output-row gradient and update check. Only model definitions came from TorchTitan. See [the distributed records](distributed-mi355x.jsonl) and [probe scopes](README.md#distributed-llm-updates).
 

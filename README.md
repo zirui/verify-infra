@@ -1,11 +1,12 @@
 # verify-infra
 
-Small, executable correctness contracts for training infrastructure. Cases check what a run promises about **targets, attention, gradients, parameter updates, and parallel layouts**. An algebraic proof applies to its formula; a tensor or trainer check applies to the code path and inputs it actually ran.
+Small, executable correctness contracts for training infrastructure. Cases check what a run promises about **targets, attention, expert routing, gradients, parameter updates, and parallel layouts**. An algebraic proof applies to its formula; a tensor or trainer check applies to the code path and inputs it actually ran.
 
 | Question | Evidence |
 |---|---|
 | [Which token does SFT supervise?](target_mask/README.md) | A real non-packed Primus path selects padding instead of the answer; the packed control selects the answer. |
 | [Does a shared RoPE rotation preserve the Q/K dot product?](rotary/README.md) | An exact-real proof, a DeepSeek classic-attention counterexample and a passing dtype repair control. |
+| [Does expert parallelism preserve a routed MoE layer?](expert_parallel/README.md) | On two MI355Xs, trace token IDs to each expert and compare outputs and W1/W2/W3 gradients against EP1 and an independent reference, including an empty owner. A separate DeepSeek trainer trace exposes an unexpected FP32 combine. |
 | [Does partitioning change an update?](loss_normalization/README.md) | Exact-real proofs, finite rational checks and distributed replays; a [two-rank native FSDP2 experiment](loss_normalization/README.md#one-real-fsdp2-update) checks reduced gradients **and** AdamW parameter deltas against an unsplit objective. |
 | [Does the loss contract survive a model forward and backward?](model_smoke/README.md) | [Distributed LLM updates](model_smoke/README.md#distributed-llm-updates) distinguish real trainer steps from a numerical update oracle. On eight MI355Xs the Qwen3.5-35B output-row update exposes a block-mean/global-token mismatch. The [coverage table](model_smoke/coverage.md) distinguishes full-depth gradient checks, smaller proxies, optimizer runs and unmeasured configurations. |
 | [Can a recipe tile eight ranks?](single_node/README.md) | 140 Primus presets classified; 116 admissible layouts checked against the backend constructors. Not a memory or execution guarantee. |
