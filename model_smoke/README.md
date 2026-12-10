@@ -86,6 +86,19 @@ scratch Megatron checkout). Run each case in a fresh process: backend patches
 are process-global. A launcher or compiler exception is not a numerical
 counterexample. The JSONL files contain observations, not expected throughput.
 
+### Full-depth MoE replay with two expert shards
+
+On two MI355Xs, replay the named [Megatron inputs](megatron-inputs.jsonl) with only `expert_model_parallel_size=2`, `global_batch_size=2` and `moe_token_dispatcher_type=alltoall`. Use `torchrun --standalone --nproc-per-node=2 .../megatron_model.py case.yaml`. Both ranks passed the per-token CE and logit-gradient oracle (128 positions, 85 valid per rank); maximum per-token loss error `9.54e-7`, masked logit gradients exactly zero in every run.
+
+| Input (`exp_name`) | Decoder layers | Max logit grad abs error | Peak allocated GiB/rank (max) |
+|---|---:|---:|---:|
+| `deepseek_v2_lite` | 27 | 1.57e-5 | 33.07 |
+| `gpt_oss_20B` | 24 | 1.59e-5 | 43.09 |
+| `mixtral_8x7B_v0.1` | 32 | 1.64e-5 | 90.46 |
+| `qwen3_30B_A3B` | 48 | 1.53e-5 | 60.28 |
+
+These are full forward/backward runs without optimizer steps. Their reference uses the model's own logits; [the separate MoE check](../expert_parallel/README.md#does-a-gradient-return-to-its-source-token) probes the input gradient at an actual routed layer instead.
+
 ### Official Primus trainer checks
 [Eight-rank Megatron](primus-megatron-trainer.jsonl) records the actual command
 arguments, recipe, effective dimensions, source revisions, image, optional
