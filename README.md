@@ -10,6 +10,7 @@ Small, executable correctness contracts for training infrastructure. Cases check
 | [Does partitioning change an update?](loss_normalization/README.md) | Exact-real proofs, finite rational checks and distributed replays; a [two-rank native FSDP2 experiment](loss_normalization/README.md#one-real-fsdp2-update) checks reduced gradients **and** AdamW parameter deltas against an unsplit objective. |
 | [Does the loss contract survive a model forward and backward?](model_smoke/README.md) | [Distributed LLM updates](model_smoke/README.md#distributed-llm-updates) distinguish real trainer steps from a numerical update oracle. On eight MI355Xs the Qwen3.5-35B output-row update exposes a block-mean/global-token mismatch. The [coverage table](model_smoke/coverage.md) distinguishes full-depth gradient checks, smaller proxies, optimizer runs and unmeasured configurations. |
 | [Can a recipe tile eight ranks?](single_node/README.md) | 140 Primus presets classified; 116 admissible layouts checked against the backend constructors. Not a memory or execution guarantee. |
+| [Did the hot-loaded candidate run and agree with a fresh launch?](hot_reload/README.md) | Two-rank ROCm replays witness real GPT-OSS sort and FLUX FP8 paths, check undo and cold parity, and separate installation from first-result time. |
 
 **[Findings](FINDINGS.md)** separates wrong results, objective-dependent mismatches, and failures to run on ROCm. For a CPU-only example, run `python3 loss_normalization/model.py`; add `--extra-average` to obtain an intentional counterexample (exit 1).
 
