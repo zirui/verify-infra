@@ -37,7 +37,7 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | megatron | `llama3.3_70B.yaml` | 2/2 | full F/B | — |
 | megatron | `llama3_70B.yaml` | 2/2 | full F/B | — |
 | megatron | `llama3_8B.yaml` | 7/7 | full F/B; DP2 output-row check | 1 probed Adam step |
-| megatron | `llama4_17B128E.yaml` | 2/2 | — | — |
+| megatron | `llama4_17B128E.yaml` | 2/2 | [one 128-expert layer: EP2 post-reduction clipping](contracts.md#gradient-clipping) | — |
 | megatron | `llama4_17B16E.yaml` | 2/2 | — | full recipe: 2 iters |
 | megatron | `mamba_370M.yaml` | 1/1 | — | full recipe: 2 iters |
 | megatron | `minimax_m2.5.yaml` | 0/2 | — | 4L proxy: 2 iters; failed: HBM; incomplete: allocation cutoff |
@@ -78,6 +78,8 @@ cannot fit. Additional shapes not bound by a shipped MI355X recipe are listed la
 | megatron | `qwen2.5_0.5B.yaml` | extra | full F/B | 2 Adam iterations |
 | megatron | `qwen3_0.6B.yaml` | extra | full F/B | 2 Adam iterations |
 | torchtitan | `qwen3/30B-A3B` | extra | full F/B; [one routed layer: EP1/EP2 expert gradients](../expert_parallel/README.md) | — |
+
+**New semantic checks, separate from trainer-smoke coverage:** [Qwen3 and Llama-4 EP/TP clipping, DeepSeek-V2-Lite and Qwen3 packed attention, DeepSeek-V4 Flash MTP, Qwen3 cold resume](contracts.md). Full Qwen3-30B-A3B decoder depth was reached at TP2 for the norm audit; the full-depth fused scaling attempt did not complete an optimizer step.
 
 **Native PyTorch FSDP2, separate from the TorchTitan trainer:** Llama 3.1-8B, DeepSeek-V3-16B, Qwen3 dense (0.6/1.7/4/8/14/32B) and Qwen3-30B-A3B each ran all layers and one sharded AdamW update on two MI355Xs, with an independent output-row gradient and update check. Only model definitions came from TorchTitan. See [the distributed records](distributed-mi355x.jsonl) and [probe scopes](README.md#distributed-llm-updates).
 
