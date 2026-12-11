@@ -32,6 +32,12 @@ requests **packed** data: the non-packed Qwen result is a contrast, not a
 failure of that preset. These are dataset-boundary observations on a synthetic
 Alpaca row, not measurements of training accuracy.
 
+## A cache hit must reproduce today's packs
+
+[`pack_cache.py`](pack_cache.py) compares **every returned tensor in order** against a cache-disabled build, not against the cache key. Eight synthetic local Alpaca rows and a byte tokenizer form three multi-sample packs at length 512. With `sft_bridge_compat_inline_bos=True`, cold and warm seed 1234 match. Requesting seed 5678 in the same cache directory still returns 1234's packs. A fresh 5678 build differs. The [builder consumes the shuffle seed but the key does not](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/megatron/sft/packing.py#L443-L525); the MI355X DeepSeek-V2-Lite and Llama-2-70B bridge-aligned SFT recipes enable that mode. This does not establish sample loss, a change in final accuracy, or a seed dependency for default first-fit-decreasing packing.
+
+Run `PYTHONPATH=/path/to/Primus python3 target_mask/pack_cache.py` with CPU PyTorch, `datasets`, NumPy and `filelock`. Exit 1 is expected on the pinned source. Passing control on a scratch copy: pass `seed=seed` to `_build_pack_cache_key` and include `shuffle_seed={seed if bridge_compat_inline_bos else None}` in its digest input. [Stock and control observations](pack-cache.jsonl). No pretrained weights, network or shared cache required.
+
 ## Reproduce
 Use a clean checkout at the Primus SHA in the report, CPU PyTorch, NumPy and
 Hugging Face `tokenizers`. No model weights or gated downloads:
