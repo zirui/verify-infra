@@ -20,6 +20,13 @@ The shared [tensor comparison](tensor_check.py) answers one question: for two no
 
 The case still owns reference execution, state/input replay, what to observe, and tolerances. The existing [FSDP2 check](loss_normalization/fsdp_step.py) uses the same comparator for reduced gradients and AdamW deltas, with different budgets. Route ownership, exact checkpoint hashes, and algebraic proofs keep their own verdicts. There is no universal score, seed reset, or model runner. For a stochastic path, first measure repeated references from equivalent starting states; this comparator alone is not a distribution test.
 
+**Formal review.** Keep proof premises and obligations beside the property, not in the tensor comparator. For the SMT-LIB cases, Z3 exiting 0 only means it executed the commands: both `sat` and `unsat` can be the *expected* answer. [`test_proofs.py`](test_proofs.py) checks the decision sequence for rotation, dispatch and clipping; flipping the rotation's minus to plus changes the invariance query from `unsat` to `sat` and fails the test. The Python [loss proof](loss_normalization/prove.py) already checks premise satisfiability and the negated theorem. Neither proves the floating-point implementation or a training trajectory.
+
+```bash
+uv run --with z3-solver==4.15.4.0 python -m unittest test_proofs
+uv run loss_normalization/prove.py
+```
+
 ### CPU replay: one model, two contracts
 
 [`gpt2_replay.py`](model_smoke/gpt2_replay.py) runs a randomly initialized two-layer GPT-2, dropout off, no downloads. In inference, compare every next-token logit in four cached decode steps against uncached FP64 full-prefix recomputation on the same token history. In training, compare every parameter gradient and first AdamW delta after two FP32 microbatches against one unsplit FP64 batch from the same weights. Equal batch lengths and non-negligible Adam epsilon matter. These are differential and partition-invariance checks on the same model code, not independent proofs of GPT-2, sampling quality, or multi-step convergence.
@@ -40,7 +47,30 @@ python3 -m model_smoke.gpt2_replay training --fault   # extra average: exit 1
 | Gradients | 0 / 7360 | 7049 / 7360 |
 | Update deltas | 0 / 7360 | 7049 / 7360 |
 
-Each invocation emits per-observation JSON before its numerical exit. A process error without a complete record is not a detected fault.
+Each invocation emits per-observation JSON before its numerical exit. A process error without a complete record is not a detected fault. **Inference verification beyond this cached-decode smoke is TODO**; there is no serving, sampling or quality profile yet.
+
+### Training dynamics consistency
+
+The contract is a *trajectory*, not a final loss: give both arms identical initial weights, fresh optimizer state and the same ordered batches. Let each arm advance its own weights and moments; copying the reference back between steps would hide drift. Compare pre-update loss, gradients and their global norm; then compare each update delta, resulting weight, both Adam moments and exact step counters. Keep the first differing step **and** the metric: a backward fault and an optimizer fault can have the same scalar loss.
+
+The reusable [AdamW observation function](model_smoke/training_dynamics.py) takes a model and an existing optimizer after backward, executes one real step and returns named tensors for **immediate** comparison. It assumes small dense unsharded models, active gradients and ordinary AdamW without AMSGrad. It does not own the training loop, data, optimizer setup or tolerances. For a sharded trainer, observe at the real reduction/step boundary as in the FSDP2 case; do not treat a local shard norm as a global norm.
+
+The GPT-2 binding fixes seed 23, dropout off, single CPU thread, precomputed batches and constant LR. It compares FP32 microbatch accumulation to an unsplit FP64 forward with explicit shifted-label CE, over 28 named parameters (7,360 elements). `--steps` defaults to one. From the repo root:
+
+```bash
+python3 -m model_smoke.gpt2_replay training --steps 4                 # exit 0
+python3 -m model_smoke.gpt2_replay training --steps 4 --fault         # extra average: exit 1
+python3 -m model_smoke.gpt2_replay training --steps 4 --reset-moment  # exit 1
+python3 -m unittest model_smoke.test_training_dynamics
+```
+
+| Four consecutive CPU updates | First difference | Later evidence |
+|---|---|---|
+| Clean | None; all named checks pass | Fresh-process replay produced identical four-step reports |
+| Extra gradient division | Step 1: loss passes, 7,049 gradient and 7,049 delta elements fail | Step 2 loss differs |
+| Clear only first moments before update 2 | Step 1 passes. Step 2 loss, gradients, second moments and counters pass; 7,106 first-moment and 7,043 delta elements fail | Step 3 loss differs: 3.434071 vs 3.439730 |
+
+Budgets are explicit per observable in the binding. This tests finite-horizon update consistency under a partition change, not independent correctness of the shared AdamW implementation, long-run convergence, or stochastic/distributed reproducibility.
 
 ## Extending a case
 
