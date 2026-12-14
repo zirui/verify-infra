@@ -158,6 +158,8 @@ With zero clean latents the noisy input is `t * noise` and the target is `noise`
 
 BF16 absolute tolerances are `5e-4` (gradient) and `1e-4` (delta); FP32 uses `1e-7` for both; relative tolerance `1e-5`. Unequal blocks deliberately violate the equal-element-count premise. The mismatch is **not evidence that the shipped fixed-resolution recipe emits ragged batches**. Conversely the FP32 crash is a concrete compatibility failure, not a failed numerical comparison. [All five records](fsdp-mi355x.jsonl) include source edit, image and log hash. Source bindings: [FSDP2 policy and wrapping](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/diffusion/trainers/fsdp2.py#L110-L255), [sync control](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/diffusion/trainers/fsdp2.py#L346-L369), and [accumulation through optimizer step](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/diffusion/trainers/base.py#L1095-L1133).
 
+Replaying the stock BF16 cases with the shared `tensor_check.compare` at `86b97d8` on two MI355Xs reproduced both maxima in each BF16 row above. Equal blocks: 0/64 gradient elements and 0/64 update elements outside tolerance (exit 0). Unequal blocks: 57/64 and 56/64 respectively (completed update and numerical report, exit 1). Each rank owned 32 parameters. This rerun did not test the FP32 arms.
+
 To reproduce in the recorded image with two visible GPUs, a trusted Primus Git clone and a writable scratch directory:
 
 ```bash
