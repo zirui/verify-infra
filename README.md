@@ -1,6 +1,6 @@
 # verify-infra
 
-Small, executable correctness contracts for training infrastructure. Cases check what a run promises about **targets, attention, expert routing, gradients, parameter updates, and parallel layouts**. An algebraic proof applies to its formula; a tensor or trainer check applies to the code path and inputs it actually ran.
+Small, executable correctness contracts for training and inference infrastructure. Cases check what a run promises about **targets, attention, expert routing, gradients, parameter updates, and parallel layouts**. An algebraic proof applies to its formula; a tensor or trainer check applies to the code path and inputs it actually ran.
 
 | Question | Evidence |
 |---|---|
@@ -13,6 +13,34 @@ Small, executable correctness contracts for training infrastructure. Cases check
 | [Can a recipe tile eight ranks?](single_node/README.md) | 140 Primus presets classified; 116 admissible layouts checked against the backend constructors. Not a memory or execution guarantee. |
 
 **[Findings](FINDINGS.md)** separates wrong results, objective-dependent mismatches, and failures to run on ROCm. For a CPU-only example, run `python3 loss_normalization/model.py`; add `--extra-average` to obtain an intentional counterexample (exit 1).
+
+## Generic evidence, case-specific verdicts
+
+The shared [tensor comparison](tensor_check.py) answers one question: for two nonempty, same-shaped float tensors, how many elements violate `abs(actual - reference) <= atol + rtol * abs(reference)`, and what is the maximum absolute error? It computes in FP64 on the input device, fails nonfinite errors (no meaningful finite maximum), and rejects malformed comparisons rather than broadcasting or declaring an empty check a pass. Use it on bounded observations; it materializes FP64 temporaries. Compare discrete IDs exactly instead.
+
+The case still owns reference execution, state/input replay, what to observe, and tolerances. The existing [FSDP2 check](loss_normalization/fsdp_step.py) uses the same comparator for reduced gradients and AdamW deltas, with different budgets. Route ownership, exact checkpoint hashes, and algebraic proofs keep their own verdicts. There is no universal score, seed reset, or model runner. For a stochastic path, first measure repeated references from equivalent starting states; this comparator alone is not a distribution test.
+
+### CPU replay: one model, two contracts
+
+[`gpt2_replay.py`](model_smoke/gpt2_replay.py) runs a randomly initialized two-layer GPT-2, dropout off, no downloads. In inference, compare every next-token logit in four cached decode steps against uncached FP64 full-prefix recomputation on the same token history. In training, compare every parameter gradient and first AdamW delta after two FP32 microbatches against one unsplit FP64 batch from the same weights. Equal batch lengths and non-negligible Adam epsilon matter. These are differential and partition-invariance checks on the same model code, not independent proofs of GPT-2, sampling quality, or multi-step convergence.
+
+From the repo root (tested with PyTorch 2.4.0 and Transformers 4.52.4):
+
+```bash
+python3 -m unittest test_tensor_check
+python3 -m model_smoke.gpt2_replay inference          # exit 0
+python3 -m model_smoke.gpt2_replay inference --fault  # drop prefix: exit 1
+python3 -m model_smoke.gpt2_replay training           # exit 0
+python3 -m model_smoke.gpt2_replay training --fault   # extra average: exit 1
+```
+
+| CPU observation | Clean: mismatches / elements | Fault: mismatches / elements |
+|---|---:|---:|
+| Decode logits | 0 / 256 | 256 / 256 |
+| Gradients | 0 / 7360 | 7049 / 7360 |
+| Update deltas | 0 / 7360 | 7049 / 7360 |
+
+Each invocation emits per-observation JSON before its numerical exit. A process error without a complete record is not a detected fault.
 
 ## Extending a case
 

@@ -161,13 +161,14 @@ BF16 absolute tolerances are `5e-4` (gradient) and `1e-4` (delta); FP32 uses `1e
 To reproduce in the recorded image with two visible GPUs, a trusted Primus Git clone and a writable scratch directory:
 
 ```bash
-probe=/absolute/path/to/verify-infra/loss_normalization/fsdp_step.py
+VERIFY=/absolute/path/to/verify-infra
+probe=$VERIFY/loss_normalization/fsdp_step.py
 mkdir stock
 git -C /path/to/Primus archive 462ae1552236ae7329d449e70c418ed8659e4a56 primus | tar -x -C stock
-export PYTHONPATH="$PWD/stock"
+export PYTHONPATH="$VERIFY:$PWD/stock"
 torchrun --standalone --nproc-per-node=2 "$probe"             # pass
 torchrun --standalone --nproc-per-node=2 "$probe" --ragged    # numerical mismatch, exit 1
 torchrun --standalone --nproc-per-node=2 "$probe" --fp32      # pre-forward exception on recorded image
 ```
 
-For the FP32 control copy `stock` to `control`, change only `mp_policy = None` to `mp_policy = MixedPrecisionPolicy()` in `control/primus/backends/diffusion/trainers/fsdp2.py`, set `PYTHONPATH="$PWD/control"` and repeat `--fp32` with and without `--ragged`. No edit is required for the BF16 runs. This is the native diffusion trainer update path, **not** the Megatron FLUX 535M smoke test or a full FLUX.1-dev training run.
+For the FP32 control copy `stock` to `control`, change only `mp_policy = None` to `mp_policy = MixedPrecisionPolicy()` in `control/primus/backends/diffusion/trainers/fsdp2.py`, set `PYTHONPATH="$VERIFY:$PWD/control"` and repeat `--fp32` with and without `--ragged`. No edit is required for the BF16 runs. This is the native diffusion trainer update path, **not** the Megatron FLUX 535M smoke test or a full FLUX.1-dev training run.

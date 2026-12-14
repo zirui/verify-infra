@@ -9,6 +9,8 @@ from primus.backends.diffusion.distributed import setup_distributed
 from primus.backends.diffusion.models.flux.train_pipeline import FluxFlowMatchTrainPipeline
 from primus.backends.diffusion.trainers.fsdp2 import FSDP2Trainer
 
+from tensor_check import compare
+
 
 class Denoiser(torch.nn.Module):
     """One bias per packed channel keeps every parameter and gradient observable."""
@@ -71,13 +73,14 @@ def check(ragged, fp32, rank, world, local_rank):
     delta = p.detach().full_tensor().cpu().double() - initial
     ref_delta = -lr * bias.grad / (bias.grad.abs() + eps)
     grad_tol, delta_tol = (1e-7, 1e-7) if fp32 else (5e-4, 1e-4)
-    passed = torch.allclose(grad.double(), bias.grad, atol=grad_tol, rtol=1e-5) and torch.allclose(
-        delta, ref_delta, atol=delta_tol, rtol=1e-5)
+    gradient = compare(grad, bias.grad, atol=grad_tol, rtol=1e-5)
+    update = compare(delta, ref_delta, atol=delta_tol, rtol=1e-5)
+    passed = gradient['passed'] and update['passed']
     if rank == 0:
         print(json.dumps(dict(mode='ragged' if ragged else 'equal', passed=passed, widths=widths,
                               dtype=str(dtype), ranks=world, shard_elements=p.to_local().numel(), steps=trainer.global_step,
-                              max_gradient_error=(grad - bias.grad).abs().max().item(),
-                              max_delta_error=(delta - ref_delta).abs().max().item(),
+                              max_gradient_error=gradient['max_abs'], max_delta_error=update['max_abs'],
+                              gradient_mismatches=gradient['mismatched'], delta_mismatches=update['mismatched'],
                               max_abs_delta=delta.abs().max().item(), torch=str(torch.__version__),
                               hip=torch.version.hip, device=torch.cuda.get_device_name())), flush=True)
     return passed
