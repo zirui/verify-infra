@@ -3,7 +3,10 @@ import argparse
 import copy
 import json
 import os
+from contextlib import nullcontext
 from functools import partial
+
+from combine_witness import ObserveMultiply
 
 import torch
 import torch.distributed as dist
@@ -20,7 +23,10 @@ cli.add_argument('family', choices=['qwen3', 'deepseek_v3'])
 cli.add_argument('--kernel', choices=['loop', 'turbo'], default='loop')
 cli.add_argument('--traffic', choices=['mixed', 'empty', 'all'], default='mixed')
 cli.add_argument('--fault', choices=['rotate-return', 'halve-w1-grad'], help='negative control on EP2 only')
+cli.add_argument('--check-combine', action='store_true', help='require a BF16 EP2 weighted multiply on every rank')
 a = cli.parse_args()
+if a.check_combine and (a.family, a.kernel) != ('deepseek_v3', 'turbo'):
+    cli.error('--check-combine requires deepseek_v3 --kernel turbo')
 rank = int(os.environ['LOCAL_RANK'])
 torch.cuda.set_device(rank)
 dist.init_process_group('nccl')
@@ -102,7 +108,16 @@ for degree in (1, 2):
         layer.experts.register_forward_hook(lambda _, args, out: out.roll(1, 0))
     if degree == 2 and a.fault == 'halve-w1-grad':
         layer.experts.w1.register_hook(lambda g: g * .5)
-    out = layer(x[local][None])[0]
+    observe = degree == 2 and a.check_combine
+    with ObserveMultiply() if observe else nullcontext() as witness:
+        out = layer(x[local][None])[0]
+    if observe:
+        products = [None, None]
+        dist.all_gather_object(products, witness.products)
+        report['ep2_products'] = products
+        report['product_matches'] = all(len(rows) == 1 and rows[0]['shape'] == [n, k, d] and
+            rows[0]['routed'] == rows[0]['scores'] == rows[0]['product'] == 'torch.bfloat16'
+            for rows, n in zip(products, (split, tail)))
     (out.float()*dy[local]).sum().backward()
     rh.remove()
     dh.remove()
@@ -143,6 +158,9 @@ for degree in (1, 2):
 
 passed = all(not m['wrong_routes'] and not m['wrong_dispatch'] and m['score_max_abs'] < 1e-6 and
              max(m['output_rel_l2'], m['expert_grad_max_rel_l2']) < .025 for m in (report['ep1'],report['ep2'])) and max(pair.tolist()) < .025
+if a.check_combine:
+    report['semantics_passed'] = passed
+    passed = passed and report['product_matches']
 if rank == 0:
     print('MOE_RESULT', json.dumps(dict(family=a.family, flavor=flavor, experts=e, top_k=k, dim=d, hidden=model.moe_inter_dim,
           kernel=a.kernel, traffic=a.traffic, fault=a.fault,

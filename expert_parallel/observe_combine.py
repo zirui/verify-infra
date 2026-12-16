@@ -4,21 +4,9 @@ import os
 import sys
 
 import torch
-from torch.utils._python_dispatch import TorchDispatchMode
+from combine_witness import ObserveMultiply
 from primus.cli.main import main
 from torchtitan.models.moe.moe import MoE
-
-
-class ObserveMultiply(TorchDispatchMode):
-    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
-        out = func(*args, **(kwargs or {}))
-        if func == torch.ops.aten.mul.Tensor:
-            x, w = args[:2]
-            if isinstance(w, torch.Tensor) and x.ndim == w.ndim == 3 and x.shape[:2] == w.shape[:2] and x.shape[2] > w.shape[2] == 1:
-                self.product_dtype = out.dtype
-                print('COMBINE_RESULT', json.dumps(dict(shape=list(out.shape), routed=str(x.dtype),
-                      scores=str(w.dtype), product=str(out.dtype))), flush=True)
-        return out
 
 
 def enter(module, args):
@@ -31,6 +19,8 @@ def leave(module, args, output):
     if isinstance(module, MoE):
         mode.__exit__(None, None, None)
         post.remove()
+        product, = mode.products
+        print('COMBINE_RESULT', json.dumps(product), flush=True)
 
 
 mode = ObserveMultiply()
@@ -44,7 +34,9 @@ if sys.argv[1:] == ['--smoke']:
         layer.init_weights(.02, torch.device('cuda'))
         with mode:
             _moe_forward_bf16_combine(layer, torch.randn(1, 5, 64).bfloat16())
-    raise SystemExit(int(mode.product_dtype != torch.bfloat16))
+    product, = mode.products
+    print('COMBINE_RESULT', json.dumps(product), flush=True)
+    raise SystemExit(int(product['product'] != 'torch.bfloat16'))
 
 if os.environ['LOCAL_RANK'] == '0':
     pre = torch.nn.modules.module.register_module_forward_pre_hook(enter)

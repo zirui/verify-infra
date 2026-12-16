@@ -1,0 +1,10 @@
+diff --git a/primus/backends/torchtitan/patches/dsv3_v022_perf_patches.py b/primus/backends/torchtitan/patches/dsv3_v022_perf_patches.py
+--- a/primus/backends/torchtitan/patches/dsv3_v022_perf_patches.py
++++ b/primus/backends/torchtitan/patches/dsv3_v022_perf_patches.py
+@@ -124,5 +124,5 @@
+ 
+     if not self.score_before_experts:
+-        out_experts = (routed_output_unsorted * top_scores.reshape(-1, self.router.top_k, 1)).sum(dim=1)
++        out_experts = (routed_output_unsorted * top_scores.to(routed_output_unsorted.dtype).reshape(-1, self.router.top_k, 1)).sum(dim=1)
+     else:
+         out_experts = routed_output_unsorted.sum(dim=1)

@@ -55,6 +55,34 @@ Primus labels its [DeepSeek combine patch](https://github.com/AMD-AGI/Primus/blo
 
 Repair control on an isolated copy: change only `top_scores.reshape(...)` in that multiply to `top_scores.to(routed_output_unsorted.dtype).reshape(...)`. The smoke and the Turbo-off trainer then observe BF16, and the repaired routed layer still passes the numerical oracle. The three trainer runs are smoke checks, not a same-seed convergence comparison. No upstream files were modified.
 
+### Transfer check: one patch, two independent verdicts
+
+Freeze the [one-line score cast](cast-scores.patch) against Primus `462ae155` and TorchTitan `73a0e697`. The earlier repaired layer ran **empty-owner** traffic (7 active experts). For the repaired candidate, reserve **all-expert** traffic (64 active, 12 and 14 source tokens across two ranks); the stock path on that traffic was already known. This tests a change in workload, not an increase in node count. Both arms use seed 81, the same shape, routes and cotangents.
+
+Gate before comparing: observe exactly one `[local_tokens,6,2048]` weighted multiply per EP2 rank, with BF16 routed values, scores and product. Separately require the existing route, dispatch, FP32 output/gradient and EP1/EP2 agreement checks at their original tolerances. `product_bytes` is the logical size of that tensor, not allocator peak. A missing multiply cannot satisfy the dtype gate; an incomplete launch without `MOE_RESULT` is inconclusive.
+
+| [Recorded replay](combine-transfer-mi355x.jsonl) | Multiply (rank 0 / rank 1 product size) | Semantics at EP2 | Exit |
+|---|---|---|---:|
+| One-GPU smoke: stock → cast | FP32 → BF16; 2,560 → 1,280 bytes | Not tested | 1 → 0 |
+| EP2 stock | FP32, 576 / 672 KiB | Pass; worst expert-gradient relative L2 0.485% | 1 |
+| EP2 cast | BF16, 288 / 336 KiB | Pass; output relative L2 0.469%, worst expert-gradient relative L2 0.485% | 0 |
+| EP2 cast + injected half W1 gradient | Same BF16 product | Fail; output unchanged, worst expert-gradient relative L2 50.05% | 1 |
+
+The cast transfers the dtype and halves **product bytes** in these configurations. Peak allocated/reserved HBM, step time, full-trainer update equivalence and cross-node behavior remain **unmeasured**. Do not use the instrumented forward for timing.
+
+Replay in the pinned image below using two separate clean Primus source directories (the target is a layer, no model download). Keep `combine_witness.py` alongside the two probes. Point `TITAN` at the pinned TorchTitan checkout.
+
+```bash
+git -C "$REPAIR" apply "$VERIFY/expert_parallel/cast-scores.patch"  # scratch copy of STOCK
+for p in "$STOCK" "$REPAIR"; do
+  PYTHONPATH="$p:$TITAN" python "$VERIFY/expert_parallel/observe_combine.py" --smoke
+  PYTHONPATH="$p:$TITAN" torchrun --standalone --nproc-per-node=2 "$VERIFY/expert_parallel/check.py" \
+    deepseek_v3 --kernel turbo --traffic all --check-combine
+done
+```
+
+The stock commands intentionally exit 1 (run without `set -e`). Add `--fault halve-w1-grad` to the repaired layer command to reproduce the semantic rejection with a passing dtype witness.
+
 ### Reproduce
 
 Use the image and git revisions in the records. Put the pinned Primus and TorchTitan roots on `PYTHONPATH` and expose two MI355Xs. In `--kernel loop` the upstream eager experts run; `--kernel turbo` binds the pinned [Primus grouped GEMM](https://github.com/AMD-AGI/Primus/blob/462ae1552236ae7329d449e70c418ed8659e4a56/primus/backends/torchtitan/models/moe/moe.py) in BF16 and, for DeepSeek, its combine patch. Both bindings use the real [router and reorderer](https://github.com/pytorch/torchtitan/blob/73a0e6979dd10b6b1904098eb3c8f62c18ab87ce/torchtitan/models/moe/moe.py#L293-L555) and [EP dispatch/return hooks](https://github.com/pytorch/torchtitan/blob/73a0e6979dd10b6b1904098eb3c8f62c18ab87ce/torchtitan/distributed/expert_parallel.py#L89-L193).
