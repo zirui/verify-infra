@@ -69,3 +69,31 @@ Source bindings: [Megatron dense/expert groups](https://github.com/NVIDIA/Megatr
 [Megatron batch sizing](https://github.com/NVIDIA/Megatron-LM/blob/d3528a21301db2d12e92912b3ec025dc8a2ed4d6/megatron/core/num_microbatches_calculator.py#L324-L354),
 [TorchTitan device meshes](https://github.com/pytorch/torchtitan/blob/73a0e6979dd10b6b1904098eb3c8f62c18ab87ce/torchtitan/distributed/parallel_dims.py#L136-L158),
 [TorchTitan batch sizing](https://github.com/pytorch/torchtitan/blob/73a0e6979dd10b6b1904098eb3c8f62c18ab87ce/torchtitan/train.py#L195-L215).
+
+## Does moving the all-gather wait change wgrad?
+
+The reusable property is simple: a collective may finish at a different time, but its first consumer must still see **this round's data from each source rank**. [`gather_wait.py`](gather_wait.py) binds this to [Megatron's sequence-parallel linear backward](https://github.com/NVIDIA/Megatron-LM/blob/d3528a21301db2d12e92912b3ec025dc8a2ed4d6/megatron/core/tensor_parallel/layers.py#L503-L546). The upstream path launches an async input all-gather, computes the independent input gradient (`dgrad`), waits, then prepares the gathered input for the weight gradient (`wgrad`). The serial control adds a wait immediately after launching **the same gather**. The subsequent reduce-scatter is unchanged in both arms.
+
+Both arms run two rounds on TP2. On round two the FP32 input tags must be `3` from rank 0 and `4` from rank 1. Forward uses the same scratch buffer as backward, so the probe poisons it between the two. At wgrad preparation it snapshots the consumer argument and checks every element by source. Upstream cotangents weight the two sequence halves by `1` and `2`, so independently every wgrad element must equal `32768 × (3 + 2 × 4) = 360448`. The `--stale` control substitutes the actual previous gather (`1, 2`) at the consumer; no missing-wait race is needed.
+
+[Two-rank MI355X records](gather-wait-mi355x.jsonl):
+
+| Round-two backward | All-gather / dgrad overlap, ranks 0 / 1 | Wrong consumer elements per rank | Wrong wgrad elements per rank |
+|---|---:|---:|---:|
+| Immediate wait | 0 / 0 µs | 0 | 0 |
+| Upstream deferred wait | 1895 / 1882 µs | 0 | 0 |
+| Deferred wait + stale input | 1898 / 1874 µs | 67,108,864 | 1,048,576 |
+
+**Coverage is separate from correctness.** Overlap is the intersection of two *device kernel intervals on the same rank*: the labeled all-gather and the kernel correlated to the first `aten::mm` (dgrad). The later reduce-scatter/wgrad overlap does not count. A positive intersection is required on both ranks for the deferred arm, zero for the serial arm. Missing/ambiguous kernels or the wrong overlap regime cannot qualify a schedule, even with exact gradients. In a smaller 4,096-token pilot the clean deferred arm got the values right but had zero gather/dgrad overlap on both ranks. The durations are evidence of execution, not a speedup measurement. This checks rank/round identity, not permutations within a constant-valued shard, other waits, a full trainer or cross-node traffic.
+
+Replay in the pinned ROCm image and Megatron revision in the records, with two visible GPUs. Use an empty writable directory for the per-rank Kineto traces:
+
+```bash
+export PYTHONPATH=/path/to/Megatron-LM CUDA_DEVICE_MAX_CONNECTIONS=1 OMP_NUM_THREADS=1
+cd "$(mktemp -d)"
+torchrun --standalone --nproc-per-node=2 "$VERIFY/single_node/gather_wait.py" serial
+torchrun --standalone --nproc-per-node=2 "$VERIFY/single_node/gather_wait.py" deferred
+torchrun --standalone --nproc-per-node=2 "$VERIFY/single_node/gather_wait.py" deferred --stale  # expected mismatch
+```
+
+Inspect `WAIT_RESULT`, not just `torchrun`'s exit code: `semantics_passed=false` is a value mismatch, `schedule_covered=false` means the requested schedule was not verified, and a launch without a complete result is inconclusive.
